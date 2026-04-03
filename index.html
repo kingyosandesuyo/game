@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>卓球部予定表</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<h1>卓球部予定表（2026年4月）</h1>
+
+<label>
+  <input type="checkbox" id="togglePast" checked onchange="renderAll()">
+  過去も表示
+</label>
+
+<table id="calendar">
+  <thead>
+    <tr>
+      <th>日付</th>
+      <th>時間</th>
+      <th>内容</th>
+      <th>学校行事</th>
+      <th>場所</th>
+      <th>操作</th>
+    </tr>
+  </thead>
+  <tbody id="calendar-body"></tbody>
+</table>
+
+<hr>
+
+<h2>一覧</h2>
+
+<h3>OFF</h3><ul id="offList"></ul>
+<h3>練習</h3><ul id="practiceList"></ul>
+<h3>練習試合</h3><ul id="matchList"></ul>
+<h3>大会</h3><ul id="tournamentList"></ul>
+<h3>学校行事</h3><ul id="eventList"></ul>
+
+<script src="script.js"></script>
+</body>
+</html>

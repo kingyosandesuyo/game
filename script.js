@@ -1,27 +1,85 @@
 let schedules = JSON.parse(localStorage.getItem("schedules")) || [];
+let currentDate = new Date();
 
 // 保存
 function save() {
   localStorage.setItem("schedules", JSON.stringify(schedules));
 }
 
-// 曜日取得
+// 日付
+function formatDate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+// 曜日
 function getDayOfWeek(dateStr) {
   const days = ["日","月","火","水","木","金","土"];
   return days[new Date(dateStr).getDay()];
 }
 
-// 上書き（同じ日＋同じ種類）
+// 上書き
 function upsertSchedule(newItem) {
-  const index = schedules.findIndex(s =>
-    s.date === newItem.date && s.type === newItem.type
+  schedules = schedules.filter(s =>
+    !(s.date === newItem.date && s.type === newItem.type)
   );
+  schedules.push(newItem);
+}
 
-  if (index !== -1) {
-    schedules[index] = newItem;
-  } else {
-    schedules.push(newItem);
-  }
+// =====================
+// 月変更
+// =====================
+function changeMonth(offset) {
+  currentDate.setMonth(currentDate.getMonth() + offset);
+  renderAll();
+}
+
+function renderMonthLabel() {
+  document.getElementById("monthLabel").textContent =
+    `${currentDate.getFullYear()}年 ${currentDate.getMonth()+1}月`;
+}
+
+// =====================
+// 前日・当日・翌日
+// =====================
+function renderHighlight() {
+  const highlight = document.getElementById("highlight");
+  highlight.innerHTML = "";
+
+  const today = new Date();
+  today.setHours(0,0,0,0);
+
+  const dates = [
+    { label: "前日", offset: -1 },
+    { label: "当日", offset: 0 },
+    { label: "翌日", offset: 1 }
+  ];
+
+  dates.forEach(d => {
+    let target = new Date(today);
+    target.setDate(today.getDate() + d.offset);
+
+    let dateStr = formatDate(target);
+    const items = schedules.filter(s => s.date === dateStr);
+
+    let text = "OFF";
+
+    if (items.length > 0) {
+      text = items.map(item => {
+        let t = item.start && item.end ? `${item.start}～${item.end} ` : "";
+        let p = item.place ? ` @${item.place}` : "";
+        return t + (item.text || "") + p;
+      }).join(" / ");
+    }
+
+    let div = document.createElement("div");
+    div.className = "highlight-item";
+    div.textContent = `【${d.label}】 ${dateStr} ${text}`;
+
+    highlight.appendChild(div);
+  });
 }
 
 // =====================
@@ -35,19 +93,18 @@ function renderCalendar() {
   const today = new Date();
   today.setHours(0,0,0,0);
 
-  const year = 2026;
-  const month = 3;
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
   const lastDate = new Date(year, month + 1, 0).getDate();
 
   for (let date = 1; date <= lastDate; date++) {
-    const fullDate = `2026-04-${String(date).padStart(2, '0')}`;
+    const fullDate = `${year}-${String(month+1).padStart(2,'0')}-${String(date).padStart(2,'0')}`;
     const itemDate = new Date(fullDate);
 
     if (!showPast && itemDate < today) continue;
 
     let tr = document.createElement("tr");
 
-    // ===== 日付 =====
     let tdDate = document.createElement("td");
     tdDate.innerHTML = `${date}日<br><span class="day">(${getDayOfWeek(fullDate)})</span>`;
     tr.appendChild(tdDate);
@@ -60,92 +117,58 @@ function renderCalendar() {
     let place = [];
 
     daySchedules.forEach(item => {
-      // 時間
-      if (item.start && item.end) {
-        time.push(`${item.start}～${item.end}`);
-      }
-
-      // 内容
-      if (item.type === "event") {
-        event.push(item.text || "");
-      } else {
-        if (item.text) content.push(item.text);
-      }
-
-      // 場所（試合・大会のみ）
-      if (["match","tournament"].includes(item.type)) {
-        if (item.place) place.push(item.place);
-      }
+      if (item.start && item.end) time.push(`${item.start}～${item.end}`);
+      if (item.type === "event") event.push(item.text || "");
+      else if (item.text) content.push(item.text);
+      if (["match","tournament"].includes(item.type) && item.place) place.push(item.place);
     });
 
-    // セル作成
-    function createCell(arr, fallback = "-") {
+    function cell(arr, fallback="-") {
       let td = document.createElement("td");
       td.innerHTML = arr.length ? arr.join("<br>") : fallback;
       return td;
     }
 
-    tr.appendChild(createCell(time));
-    tr.appendChild(createCell(content, "OFF"));
-    tr.appendChild(createCell(event));
-    tr.appendChild(createCell(place));
+    tr.appendChild(cell(time));
+    tr.appendChild(cell(content,"OFF"));
+    tr.appendChild(cell(event));
+    tr.appendChild(cell(place));
 
-    // ===== 操作ボタン =====
     let tdBtn = document.createElement("td");
 
     const types = [
-      { label: "練習", value: "practice" },
-      { label: "試合", value: "match" },
-      { label: "大会", value: "tournament" },
-      { label: "OFF", value: "off" },
-      { label: "行事", value: "event" }
+      { label:"練習",value:"practice"},
+      { label:"試合",value:"match"},
+      { label:"大会",value:"tournament"},
+      { label:"OFF",value:"off"},
+      { label:"行事",value:"event"}
     ];
 
-    types.forEach(t => {
-      let btn = document.createElement("button");
-      btn.textContent = t.label;
+    types.forEach(t=>{
+      let btn=document.createElement("button");
+      btn.textContent=t.label;
 
-      btn.onclick = (e) => {
-        e.stopPropagation();
+      btn.onclick=()=>{
+        let text="";
 
-     let text = "";
-
-// 🔥 練習は自動入力
-if (t.value === "practice") {
-  text = "練習";
-}
-
-// 🔥 試合・大会・行事は手入力
-else if (["match","tournament","event"].includes(t.value)) {
-  text = prompt("内容入力");
-  if (text === null) return;
-}
-
-        let start = "";
-        let end = "";
-
-        // 🔥 OFFと行事は時間なし
-        if (!["off","event"].includes(t.value)) {
-          start = prompt("開始時刻（例: 9:00）") || "";
-          end = prompt("終了時刻（例: 12:00）") || "";
+        if(t.value==="practice") text="練習";
+        else if(["match","tournament","event"].includes(t.value)){
+          text=prompt("内容入力");
+          if(text===null)return;
         }
 
-        let place = "";
-
-        // 🔥 試合・大会のみ場所入力
-        if (["match","tournament"].includes(t.value)) {
-          place = prompt("場所入力") || "";
+        let start="",end="";
+        if(!["off","event"].includes(t.value)){
+          start=prompt("開始時刻")||"";
+          end=prompt("終了時刻")||"";
         }
 
-        upsertSchedule({
-          date: fullDate,
-          type: t.value,
-          text,
-          start,
-          end,
-          place
-        });
+        let place="";
+        if(["match","tournament"].includes(t.value)){
+          place=prompt("場所")||"";
+        }
 
+        upsertSchedule({date:fullDate,type:t.value,text,start,end,place});
         save();
         renderAll();
       };
@@ -153,16 +176,12 @@ else if (["match","tournament","event"].includes(t.value)) {
       tdBtn.appendChild(btn);
     });
 
-    // 🔥 削除ボタン（その日まとめて削除）
-    let delBtn = document.createElement("button");
-    delBtn.textContent = "削除";
-
-    delBtn.onclick = () => {
-      if (confirm("この日の予定を全部削除しますか？")) {
-        schedules = schedules.filter(s => s.date !== fullDate);
-        save();
-        renderAll();
-      }
+    let delBtn=document.createElement("button");
+    delBtn.textContent="削除";
+    delBtn.onclick=()=>{
+      schedules=schedules.filter(s=>s.date!==fullDate);
+      save();
+      renderAll();
     };
 
     tdBtn.appendChild(delBtn);
@@ -173,44 +192,49 @@ else if (["match","tournament","event"].includes(t.value)) {
 }
 
 // =====================
-// 一覧（ソート）
+// 一覧
 // =====================
 function renderLists() {
-  const map = {
-    off: "offList",
-    practice: "practiceList",
-    match: "matchList",
-    tournament: "tournamentList",
-    event: "eventList"
+  const map={
+    off:"offList",
+    practice:"practiceList",
+    match:"matchList",
+    tournament:"tournamentList",
+    event:"eventList"
   };
 
-  Object.values(map).forEach(id => {
-    document.getElementById(id).innerHTML = "";
-  });
+  Object.values(map).forEach(id=>document.getElementById(id).innerHTML="");
 
-  const sorted = [...schedules].sort((a, b) => {
-    const dateA = new Date(a.date + " " + (a.start || "00:00"));
-    const dateB = new Date(b.date + " " + (b.start || "00:00"));
-    return dateA - dateB;
-  });
+  const sorted=[...schedules].sort((a,b)=>
+    new Date(a.date+(a.start||""))-new Date(b.date+(b.start||""))
+  );
 
-  sorted.forEach(item => {
-    const li = document.createElement("li");
-
-    let time = item.start && item.end ? `${item.start}～${item.end} ` : "";
-    let place = item.place ? ` @${item.place}` : "";
-
-    li.textContent = `${item.date} ${time}${item.text || ""}${place}`;
-
+  sorted.forEach(item=>{
+    const li=document.createElement("li");
+    let t=item.start&&item.end?`${item.start}～${item.end} `:"";
+    let p=item.place?` @${item.place}`:"";
+    li.textContent=`${item.date} ${t}${item.text||""}${p}`;
     document.getElementById(map[item.type]).appendChild(li);
   });
 }
 
 // =====================
-function renderAll() {
+// スクロール
+// =====================
+function scrollToList(){
+  document.getElementById("listTop").scrollIntoView({behavior:"smooth"});
+}
+
+function scrollToTop(){
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+// =====================
+function renderAll(){
+  renderMonthLabel();
+  renderHighlight();
   renderCalendar();
   renderLists();
 }
 
-// 初期表示
 renderAll();

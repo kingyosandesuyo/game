@@ -7,7 +7,17 @@
 </head>
 <body>
 
-<h1>卓球部予定表（2026年4月）</h1>
+<h1>卓球部予定表</h1>
+
+<!-- 月移動 -->
+<div class="month-nav">
+  <button onclick="changeMonth(-1)">←</button>
+  <span id="monthLabel"></span>
+  <button onclick="changeMonth(1)">→</button>
+</div>
+
+<!-- 前日・当日・翌日 -->
+<div id="highlight"></div>
 
 <label>
   <input type="checkbox" id="togglePast" checked onchange="renderAll()">
@@ -30,13 +40,17 @@
 
 <hr>
 
-<h2>一覧</h2>
+<h2 id="listTop">一覧</h2>
 
 <h3>OFF</h3><ul id="offList"></ul>
 <h3>練習</h3><ul id="practiceList"></ul>
 <h3>練習試合</h3><ul id="matchList"></ul>
 <h3>大会</h3><ul id="tournamentList"></ul>
 <h3>学校行事</h3><ul id="eventList"></ul>
+
+<!-- 🔥 固定ボタン -->
+<button class="floating-btn down" onclick="scrollToList()">↓</button>
+<button class="floating-btn up" onclick="scrollToTop()">↑</button>
 
 <script src="script.js"></script>
 </body>

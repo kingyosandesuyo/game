@@ -3,437 +3,737 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>卓球ボール 回転・速度分析</title>
+<title>卓球ボール 高速対応 回転・速度分析 v3</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#0a0f1e;color:#e0e8ff;font-family:system-ui,sans-serif;min-height:100vh;overflow-x:hidden}
-.header{background:#0d1b3e;padding:14px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #1e3a6e}
-.header h1{font-size:18px;font-weight:700;color:#7eb8ff}
-.badge{background:#ff4f00;color:#fff;padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700}
-.dot{width:10px;height:10px;border-radius:50%;background:#333}
-.dot.on{background:#00ff88;box-shadow:0 0 8px #00ff88;animation:blink 1.2s infinite}
-@keyframes blink{0%,100%{opacity:1}50%{opacity:.4}}
-.wrap{display:flex;flex-wrap:wrap;gap:12px;padding:12px}
-.video-col{flex:1;min-width:280px}
-.right-col{width:300px;display:flex;flex-direction:column;gap:10px}
-.vbox{position:relative;background:#050a18;border-radius:10px;overflow:hidden;border:1px solid #1e3a6e;aspect-ratio:4/3}
-video{width:100%;height:100%;object-fit:cover;display:block}
-canvas.ov{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
-canvas.hid{display:none}
-.nocam{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#050a18}
-.nocam .ico{font-size:52px}
-.nocam p{color:#4a7aaa;font-size:13px;text-align:center}
-.ctrls{padding:10px;background:#0d1b3e;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.btn{padding:7px 16px;border-radius:7px;border:none;cursor:pointer;font-size:12px;font-weight:700;transition:.2s}
-.btn-g{background:linear-gradient(135deg,#0066ff,#004cc0);color:#fff}
-.btn-g:hover{background:linear-gradient(135deg,#0077ff,#005cd0)}
-.btn-g:disabled{opacity:.4;cursor:not-allowed}
-.btn-r{background:linear-gradient(135deg,#cc2200,#aa1100);color:#fff}
-.sel{background:#1a2f5e;color:#e0e8ff;border:1px solid #2e4a8e;border-radius:6px;padding:5px 8px;font-size:11px;cursor:pointer;max-width:160px}
-.card{background:#0d1b3e;border-radius:10px;border:1px solid #1e3a6e;padding:14px}
-.ct{font-size:10px;font-weight:700;color:#4a7aaa;text-transform:uppercase;letter-spacing:1px;margin-bottom:10px}
-.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mb{background:#060d20;border-radius:8px;padding:12px 8px;text-align:center;border:1px solid #1a3060}
-.mv{font-size:26px;font-weight:800;line-height:1}
-.mu{font-size:9px;color:#6090cc;margin-top:1px}
-.ml{font-size:9px;color:#4a7aaa;margin-top:5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
-.c1{color:#ff9900}.c2{color:#ff44cc}.c3{color:#00d4ff}.c4{color:#44ff88}
-.stbox{background:#060d20;border-radius:8px;padding:12px;text-align:center;border:1px solid #1a3060}
-.stname{font-size:20px;font-weight:800;color:#ff9900}
-.starrow{font-size:32px;margin:4px 0}
-.stsub{font-size:10px;color:#6090cc;margin-top:3px}
-.cbar-w{margin-top:8px}
-.cbar-l{font-size:9px;color:#4a7aaa;margin-bottom:3px;display:flex;justify-content:space-between}
-.cbar{height:4px;background:#0a1530;border-radius:2px;overflow:hidden}
-.cbar-f{height:100%;border-radius:2px;transition:width .3s}
+body{background:#070d1c;color:#ddeeff;font-family:'Segoe UI',system-ui,sans-serif;height:100vh;overflow:hidden}
+.hdr{background:#0a1428;padding:10px 18px;display:flex;align-items:center;gap:12px;border-bottom:1px solid #182848;height:48px}
+.hdr h1{font-size:16px;font-weight:700;color:#60aaff}
+.badge{background:#dd3300;color:#fff;padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;background:#222}
+.dot.on{background:#00ff88;box-shadow:0 0 7px #00ff88;animation:blink 1.2s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.wrap{display:grid;grid-template-columns:1fr 310px;gap:10px;padding:10px;height:calc(100vh - 48px)}
+.vpanel{position:relative;background:#030710;border-radius:10px;overflow:hidden;border:1px solid #182848;display:flex;flex-direction:column}
+.vwrap{position:relative;flex:1;min-height:0}
+#vid{width:100%;height:100%;object-fit:cover;display:block}
+#oc{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+#dc,#mc{display:none}
+.vbar{padding:10px 14px;background:#0a1428;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{padding:7px 15px;border-radius:7px;border:none;cursor:pointer;font-size:12px;font-weight:700;transition:.2s}
+.b1{background:linear-gradient(135deg,#0050dd,#0030aa);color:#fff}
+.b1:hover{background:linear-gradient(135deg,#0066ff,#0044cc);transform:translateY(-1px)}
+.b1:disabled{opacity:.35;cursor:not-allowed;transform:none}
+.b2{background:linear-gradient(135deg,#aa1100,#880000);color:#fff}
+.b2:hover{background:linear-gradient(135deg,#cc2200,#aa0000)}
+.sel{background:#0c1c3a;color:#ddeeff;border:1px solid #1a3060;border-radius:6px;padding:5px 8px;font-size:11px;cursor:pointer}
+.rpanel{display:flex;flex-direction:column;gap:8px;overflow-y:auto}
+.card{background:#0a1428;border-radius:10px;border:1px solid #182848;padding:12px}
+.ct{font-size:10px;font-weight:700;color:#3a6090;text-transform:uppercase;letter-spacing:1px;margin-bottom:9px}
+.mg{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.mb{background:#050c1c;border-radius:8px;padding:11px 7px;text-align:center;border:1px solid #152440}
+.mv{font-size:24px;font-weight:800;line-height:1}
+.mu{font-size:9px;color:#3a6090;margin-top:1px}
+.ml{font-size:9px;color:#2a5080;margin-top:4px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.c1{color:#ff9900}.c2{color:#00ccff}.c3{color:#ff44cc}.c4{color:#44ff99}
+.stbox{background:#050c1c;border-radius:8px;padding:10px;text-align:center;border:1px solid #152440}
+.stn{font-size:18px;font-weight:800;color:#ff9900}
+.sts{font-size:10px;color:#3a6090;margin-top:3px}
+.sta{font-size:28px;margin:2px 0}
 .srow{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.sl{font-size:11px;color:#8abaee}
-.sv{font-size:11px;color:#e0e8ff;font-weight:600}
-input[type=range]{width:90px;accent-color:#0066ff}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1a3060;color:#fff;padding:8px 20px;border-radius:20px;font-size:12px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:999}
-#toast.show{opacity:1}
+.sl{font-size:11px;color:#7aaedd}
+.sv{font-size:11px;color:#ddeeff;font-weight:600}
+.bar{height:4px;background:#071020;border-radius:2px;overflow:hidden;margin-top:5px}
+.bf{height:100%;border-radius:2px;transition:width .2s}
+.blbl{font-size:9px;color:#2a5080;display:flex;justify-content:space-between;margin-bottom:2px}
+.nocam{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#030710}
+.ni{font-size:48px}.nt{color:#2a5080;font-size:13px;text-align:center;line-height:1.7}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#0c2040;color:#fff;padding:8px 20px;border-radius:20px;font-size:12px;opacity:0;transition:.3s;pointer-events:none;z-index:99}
+#toast.on{opacity:1}
+/* Detection info overlay */
+#dbgOverlay{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.65);padding:5px 9px;border-radius:6px;font-size:10px;color:#88bbff;font-family:monospace;pointer-events:none}
 </style>
 </head>
 <body>
-<div class="header">
+<div class="hdr">
   <div class="dot" id="dot"></div>
-  <h1>🏓 卓球ボール 回転・速度解析</h1>
-  <span class="badge">REALTIME</span>
+  <h1>🏓 卓球ボール 高速対応 回転・速度分析 v3</h1>
+  <span class="badge">FAST BALL</span>
 </div>
 <div class="wrap">
-  <div class="video-col">
-    <div class="vbox">
+  <div class="vpanel">
+    <div class="vwrap">
       <video id="vid" autoplay playsinline muted></video>
-      <canvas class="ov" id="ov"></canvas>
-      <canvas class="hid" id="hid"></canvas>
+      <canvas id="oc"></canvas>
+      <canvas id="dc"></canvas>
+      <canvas id="mc"></canvas>
+      <div id="dbgOverlay"></div>
       <div class="nocam" id="nocam">
-        <div class="ico">📷</div>
-        <p>「カメラ開始」を押して解析を始めます</p>
+        <div class="ni">📷</div>
+        <div class="nt">「カメラ開始」を押してください<br><small>Chrome / Edge 推奨・HTTPS環境が必要</small></div>
       </div>
     </div>
-    <div class="ctrls">
-      <button class="btn btn-g" id="bstart" onclick="startCam()">📷 カメラ開始</button>
-      <button class="btn btn-r" id="bstop" onclick="stopCam()" disabled>■ 停止</button>
-      <select class="sel" id="camsel" onchange="changeCam()"><option>カメラを選択...</option></select>
+    <div class="vbar">
+      <button class="btn b1" id="btnS" onclick="startCam()">📷 カメラ開始</button>
+      <button class="btn b2" id="btnX" onclick="stopCam()" disabled>■ 停止</button>
+      <select class="sel" id="camSel" onchange="changeCam()"><option>カメラ選択...</option></select>
+      <select class="sel" id="ballCol">
+        <option value="white">白球</option>
+        <option value="orange">オレンジ球</option>
+        <option value="yellow">黄球</option>
+        <option value="auto">自動</option>
+      </select>
+      <label style="font-size:11px;color:#7aaedd;display:flex;align-items:center;gap:4px">
+        <input type="checkbox" id="dbgMode" style="accent-color:#0055ff"> デバッグ
+      </label>
+      <label style="font-size:11px;color:#7aaedd;display:flex;align-items:center;gap:4px">
+        <input type="checkbox" id="showTrail" checked style="accent-color:#0055ff"> 軌跡
+      </label>
     </div>
   </div>
-  <div class="right-col">
+  <div class="rpanel">
+    <!-- Metrics -->
     <div class="card">
       <div class="ct">📊 リアルタイム計測</div>
-      <div class="mgrid">
-        <div class="mb"><div class="mv c1" id="mspin">--</div><div class="mu">rps</div><div class="ml">回転数</div></div>
-        <div class="mb"><div class="mv c2" id="mrpm">--</div><div class="mu">rpm</div><div class="ml">回転/分</div></div>
-        <div class="mb"><div class="mv c3" id="mspd">--</div><div class="mu">px/f</div><div class="ml">速度</div></div>
-        <div class="mb"><div class="mv c4" id="mang">--</div><div class="mu">deg</div><div class="ml">軌道角</div></div>
+      <div class="mg">
+        <div class="mb"><div class="mv c1" id="mSpin">--</div><div class="mu">rps</div><div class="ml">回転数</div></div>
+        <div class="mb"><div class="mv c3" id="mRpm">--</div><div class="mu">rpm</div><div class="ml">回転/分</div></div>
+        <div class="mb"><div class="mv c2" id="mSpd">--</div><div class="mu">km/h</div><div class="ml">推定速度</div></div>
+        <div class="mb"><div class="mv c4" id="mConf">0%</div><div class="mu"> </div><div class="ml">信頼度</div></div>
       </div>
-      <div class="cbar-w">
-        <div class="cbar-l"><span>検出信頼度</span><span id="cpct">0%</span></div>
-        <div class="cbar"><div class="cbar-f" id="cfill" style="width:0%;background:#00ff88"></div></div>
+      <div style="margin-top:7px">
+        <div class="blbl"><span>検出信頼度</span><span id="confTxt">0%</span></div>
+        <div class="bar"><div class="bf" id="confBar" style="width:0%;background:#00ff88"></div></div>
+      </div>
+      <div style="margin-top:5px">
+        <div class="blbl"><span>検出方法</span><span id="methodTxt">---</span></div>
       </div>
     </div>
+    <!-- Spin type -->
     <div class="card">
       <div class="ct">🔄 回転タイプ</div>
       <div class="stbox">
-        <div class="starrow" id="sarr">⬤</div>
-        <div class="stname" id="sname">検出待ち</div>
-        <div class="stsub" id="ssub">カメラを起動してください</div>
+        <div class="sta" id="stArrow">⬤</div>
+        <div class="stn" id="stName">検出待ち</div>
+        <div class="sts" id="stSub">カメラを起動してください</div>
       </div>
     </div>
+    <!-- Gauge -->
     <div class="card">
       <div class="ct">🎯 回転ゲージ</div>
-      <canvas id="gauge" width="272" height="136" style="border-radius:6px;width:100%"></canvas>
+      <canvas id="gaugeC" width="274" height="128"></canvas>
     </div>
+    <!-- Trajectory -->
     <div class="card">
-      <div class="ct">📈 回転履歴</div>
-      <canvas id="hist" width="272" height="90" style="border-radius:6px;width:100%"></canvas>
+      <div class="ct">📈 履歴グラフ</div>
+      <canvas id="histC" width="274" height="88"></canvas>
     </div>
+    <!-- Settings -->
     <div class="card">
-      <div class="ct">⚙️ 設定</div>
-      <div class="srow">
-        <span class="sl">ボール色</span>
-        <select class="sel" id="bcolor" style="max-width:110px">
-          <option value="white">白球</option>
-          <option value="orange">オレンジ球</option>
-          <option value="any">自動</option>
-        </select>
-      </div>
+      <div class="ct">⚙️ 高速ボール検出設定</div>
       <div class="srow">
         <span class="sl">検出感度</span>
         <div style="display:flex;align-items:center;gap:5px">
-          <input type="range" id="sens" min="1" max="10" value="6" oninput="document.getElementById('slbl').textContent=this.value">
-          <span class="sv" id="slbl">6</span>
+          <input type="range" id="rSens" min="1" max="10" value="8" style="width:88px;accent-color:#0055ff" oninput="document.getElementById('lSens').textContent=this.value">
+          <span class="sv" id="lSens">8</span>
         </div>
       </div>
       <div class="srow">
-        <span class="sl">軌跡表示</span>
-        <input type="checkbox" id="trail" checked style="width:16px;height:16px;cursor:pointer;accent-color:#0066ff">
+        <span class="sl">最小半径(px)</span>
+        <div style="display:flex;align-items:center;gap:5px">
+          <input type="range" id="rMin" min="3" max="40" value="8" style="width:88px;accent-color:#0055ff" oninput="document.getElementById('lMin').textContent=this.value">
+          <span class="sv" id="lMin">8</span>
+        </div>
       </div>
+      <div class="srow">
+        <span class="sl">最大半径(px)</span>
+        <div style="display:flex;align-items:center;gap:5px">
+          <input type="range" id="rMax" min="20" max="150" value="80" style="width:88px;accent-color:#0055ff" oninput="document.getElementById('lMax').textContent=this.value">
+          <span class="sv" id="lMax">80</span>
+        </div>
+      </div>
+      <div class="srow">
+        <span class="sl">輝度閾値</span>
+        <div style="display:flex;align-items:center;gap:5px">
+          <input type="range" id="rBright" min="100" max="250" value="180" style="width:88px;accent-color:#0055ff" oninput="document.getElementById('lBright').textContent=this.value">
+          <span class="sv" id="lBright">180</span>
+        </div>
+      </div>
+      <div class="srow">
+        <span class="sl">差分閾値</span>
+        <div style="display:flex;align-items:center;gap:5px">
+          <input type="range" id="rDiff" min="5" max="80" value="15" style="width:88px;accent-color:#0055ff" oninput="document.getElementById('lDiff').textContent=this.value">
+          <span class="sv" id="lDiff">15</span>
+        </div>
+      </div>
+      <div class="srow">
+        <span class="sl">モーションブラー対応</span>
+        <input type="checkbox" id="blurMode" checked style="width:16px;height:16px;cursor:pointer;accent-color:#0055ff">
+      </div>
+      <div class="srow" style="margin-bottom:0">
+        <span class="sl">カルマンフィルター</span>
+        <input type="checkbox" id="useKalman" checked style="width:16px;height:16px;cursor:pointer;accent-color:#0055ff">
+      </div>
+    </div>
+    <!-- Stats -->
+    <div class="card">
+      <div class="ct">📡 検出統計</div>
+      <div class="srow"><span class="sl">検出フレーム</span><span class="sv" id="statDet">0</span></div>
+      <div class="srow"><span class="sl">ロストフレーム</span><span class="sv" id="statLost">0</span></div>
+      <div class="srow"><span class="sl">カルマン補間</span><span class="sv" id="statKal">0</span></div>
+      <div class="srow" style="margin-bottom:0"><span class="sl">FPS</span><span class="sv" id="statFps">--</span></div>
     </div>
   </div>
 </div>
 <div id="toast"></div>
 <script>
-var stream=null,running=false,raf=null;
-var vid=document.getElementById('vid');
-var ov=document.getElementById('ov');
-var hid=document.getElementById('hid');
-var octx=ov.getContext('2d');
-var hctx=hid.getContext('2d',{willReadFrequently:true});
-var prevGray=null,ballHist=[],spinHist=[],lastTs=0;
+// =========================================================
+//  State
+// =========================================================
+let stream=null, running=false, rafId=null;
+const vid=document.getElementById('vid');
+const oc =document.getElementById('oc');
+const dc =document.getElementById('dc');
+const mc =document.getElementById('mc');
+const octx=oc.getContext('2d');
+const dctx=dc.getContext('2d',{willReadFrequently:true});
+const mctx=mc.getContext('2d',{willReadFrequently:true});
 
-function toast(m,d){
-  var t=document.getElementById('toast');
-  t.textContent=m;t.classList.add('show');
-  setTimeout(function(){t.classList.remove('show')},d||2500);
+// Tracking
+let prevGray=null, prevPrevGray=null;
+let trail=[], spinHist=[];
+let lostCnt=0, detCnt=0, kalCnt=0;
+let lastBall=null;
+let fps=30, lastT=0;
+let fpsSmooth=30;
+
+// =========================================================
+//  Kalman 2D
+// =========================================================
+const K={x:0,y:0,vx:0,vy:0,px:10,py:10,pvx:10,pvy:10,init:false};
+const KQ=0.3, KR=4;
+function kPredict(){
+  if(!K.init)return null;
+  K.x+=K.vx; K.y+=K.vy;
+  K.px+=K.pvx+KQ; K.py+=K.pvy+KQ; K.pvx+=KQ; K.pvy+=KQ;
+  return {x:K.x,y:K.y};
+}
+function kUpdate(mx,my){
+  const gx=K.px/(K.px+KR), gy=K.py/(K.py+KR);
+  K.vx+=gx*(mx-K.x)*0.5; K.vy+=gy*(my-K.y)*0.5;
+  K.x+=gx*(mx-K.x); K.y+=gy*(my-K.y);
+  K.px*=(1-gx); K.py*=(1-gy); K.pvx*=(1-gx*0.5); K.pvy*=(1-gy*0.5);
+  K.init=true; return {x:K.x,y:K.y};
 }
 
-function enumCams(){
-  navigator.mediaDevices.enumerateDevices().then(function(devs){
-    var cams=devs.filter(function(d){return d.kind==='videoinput'});
-    var sel=document.getElementById('camsel');
-    sel.innerHTML='';
-    cams.forEach(function(c,i){
-      var o=document.createElement('option');
-      o.value=c.deviceId;
-      o.textContent=c.label||('カメラ '+(i+1));
-      sel.appendChild(o);
+// =========================================================
+//  Helpers
+// =========================================================
+function toast(m,d=2500){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),d)}
+function rgb2hsv(r,g,b){
+  const R=r/255,G=g/255,B=b/255;
+  const mx=Math.max(R,G,B),mn=Math.min(R,G,B),d=mx-mn;
+  let h=0,s=mx?d/mx:0,v=mx;
+  if(d){
+    if(mx===R)h=((G-B)/d+6)%6;
+    else if(mx===G)h=(B-R)/d+2;
+    else h=(R-G)/d+4; h*=60;
+  }
+  return[h,s,v];
+}
+function toGray(data,w,h){
+  const g=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++) g[i]=data[i*4]*0.299+data[i*4+1]*0.587+data[i*4+2]*0.114;
+  return g;
+}
+
+// =========================================================
+//  Camera
+// =========================================================
+async function enumCams(){
+  const devs=await navigator.mediaDevices.enumerateDevices().catch(()=>[]);
+  const cams=devs.filter(d=>d.kind==='videoinput');
+  const sel=document.getElementById('camSel'); sel.innerHTML='';
+  cams.forEach((c,i)=>{const o=document.createElement('option');o.value=c.deviceId;o.textContent=c.label||`カメラ${i+1}`;sel.appendChild(o);});
+}
+async function startCam(){
+  try{
+    const did=document.getElementById('camSel').value;
+    stream=await navigator.mediaDevices.getUserMedia({
+      video:{deviceId:did&&did!=='カメラ選択...'?{exact:did}:undefined,
+             width:{ideal:1280},height:{ideal:720},frameRate:{ideal:120,min:30}}
     });
-  }).catch(function(){});
+    vid.srcObject=stream; await vid.play(); await enumCams();
+    document.getElementById('nocam').style.display='none';
+    document.getElementById('btnS').disabled=true;
+    document.getElementById('btnX').disabled=false;
+    document.getElementById('dot').classList.add('on');
+    running=true; prevGray=null; prevPrevGray=null;
+    trail=[]; spinHist=[]; lostCnt=0; detCnt=0; kalCnt=0; lastBall=null;
+    K.init=false; requestAnimationFrame(loop);
+    toast('📷 カメラ起動！ボールを映してください（高速対応モード）');
+  }catch(e){toast('⚠️ エラー: '+e.message,4000)}
+}
+function stopCam(){
+  running=false; if(rafId)cancelAnimationFrame(rafId);
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=null; vid.srcObject=null;
+  document.getElementById('nocam').style.display='flex';
+  document.getElementById('btnS').disabled=false;
+  document.getElementById('btnX').disabled=true;
+  document.getElementById('dot').classList.remove('on');
+  octx.clearRect(0,0,oc.width,oc.height); resetUI(); toast('■ 停止');
+}
+async function changeCam(){if(running){stopCam();await new Promise(r=>setTimeout(r,300));startCam();}}
+
+// =========================================================
+//  Multi-method Ball Detection
+// =========================================================
+function detectBall(imgData, gray, w, h){
+  const col=document.getElementById('ballCol').value;
+  const sens=+document.getElementById('rSens').value;
+  const minR=+document.getElementById('rMin').value;
+  const maxR=+document.getElementById('rMax').value;
+  const brightThr=+document.getElementById('rBright').value;
+  const diffThr=+document.getElementById('rDiff').value;
+  const blurMode=document.getElementById('blurMode').checked;
+  const {data}=imgData;
+
+  // === METHOD 1: Color segmentation (HSV) ===
+  let colorCx=0,colorCy=0,colorCnt=0;
+  let minX=w,maxX=0,minY=h,maxY=0;
+  for(let y=0;y<h;y+=1){
+    for(let x=0;x<w;x+=1){
+      const i=(y*w+x)*4;
+      const r=data[i],g=data[i+1],b=data[i+2];
+      const [hh,s,v]=rgb2hsv(r,g,b);
+      let hit=false;
+      const tol=sens*0.025;
+      if(col==='white')  hit=v>0.72-tol&&s<0.20+tol;
+      else if(col==='orange') hit=(hh<35||hh>345)&&s>0.45&&v>0.45;
+      else if(col==='yellow') hit=hh>=38&&hh<=72&&s>0.38&&v>0.45;
+      else hit=(v>0.78-tol&&s<0.22+tol)||((hh<35||hh>345)&&s>0.45&&v>0.45)||(hh>=38&&hh<=72&&s>0.38&&v>0.45);
+      if(hit){colorCx+=x;colorCy+=y;colorCnt++;if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}
+    }
+  }
+
+  // === METHOD 2: Frame difference (handles motion blur) ===
+  let diffCx=0,diffCy=0,diffCnt=0;
+  let dmX=w,dMX=0,dmY=h,dMY=0;
+  if(prevGray){
+    // Use BOTH prev-prev to detect fast-moving objects (wider temporal window)
+    for(let i=0;i<w*h;i++){
+      const diff1=Math.abs(gray[i]-prevGray[i]);
+      const diff2=prevPrevGray?Math.abs(gray[i]-prevPrevGray[i]):diff1;
+      const d=Math.max(diff1,diff2);
+      if(d>diffThr){
+        const x=i%w,y=i/w|0;
+        diffCx+=x;diffCy+=y;diffCnt++;
+        if(x<dmX)dmX=x;if(x>dMX)dMX=x;if(y<dmY)dmY=y;if(y>dMY)dMY=y;
+      }
+    }
+  }
+
+  // === METHOD 3: Brightness peak (good for white ball) ===
+  let brightCx=0,brightCy=0,brightCnt=0;
+  let bmX=w,bMX=0,bmY=h,bMY=0;
+  for(let y=0;y<h;y+=1){
+    for(let x=0;x<w;x+=1){
+      const i=(y*w+x)*4;
+      const lum=(data[i]*77+data[i+1]*150+data[i+2]*29)>>8;
+      if(lum>=brightThr){
+        brightCx+=x;brightCy+=y;brightCnt++;
+        if(x<bmX)bmX=x;if(x>bMX)bMX=x;if(y<bmY)bmY=y;if(y>bMY)bMY=y;
+      }
+    }
+  }
+
+  // === Combine methods ===
+  const candidates=[];
+
+  // Color candidate
+  if(colorCnt>20){
+    const cx=colorCx/colorCnt,cy=colorCy/colorCnt;
+    const r=Math.max(maxX-minX,maxY-minY)/2;
+    if(r>=minR&&r<=maxR){
+      // Circularity
+      const expArea=Math.PI*r*r;
+      const circ=colorCnt/expArea;
+      if(circ>0.08) candidates.push({x:cx,y:cy,r,conf:Math.min(circ*1.5,1),method:'color'});
+    }
+  }
+
+  // Diff candidate
+  if(diffCnt>15){
+    const cx=diffCx/diffCnt,cy=diffCy/diffCnt;
+    const bboxR=Math.max(dMX-dmX,dMY-dmY)/2;
+    const areaR=Math.sqrt(diffCnt/Math.PI);
+    const r=bboxR*0.5+areaR*0.5;
+    if(r>=minR&&r<=maxR*1.5){
+      candidates.push({x:cx,y:cy,r:Math.min(r,maxR),conf:0.5,method:'diff'});
+    }
+  }
+
+  // Brightness candidate (blur-tolerant)
+  if(blurMode&&brightCnt>15){
+    const cx=brightCx/brightCnt,cy=brightCy/brightCnt;
+    const bboxR=Math.max(bMX-bmX,bMY-bmY)/2;
+    const areaR=Math.sqrt(brightCnt/Math.PI);
+    const r=bboxR*0.4+areaR*0.6;
+    if(r>=minR&&r<=maxR*2){
+      candidates.push({x:cx,y:cy,r:Math.min(r,maxR),conf:0.4,method:'bright'});
+    }
+  }
+
+  if(!candidates.length) return null;
+
+  // Pick best candidate: prefer color, then merge nearby
+  // If multiple candidates are close, average them (weighted by confidence)
+  let bestCx=0,bestCy=0,bestR=0,bestConf=0,bestMethod='',totalW=0;
+  for(const c of candidates){
+    bestCx+=c.x*c.conf; bestCy+=c.y*c.conf; bestR+=c.r*c.conf; totalW+=c.conf;
+    if(c.conf>bestConf){bestConf=c.conf;bestMethod=c.method;}
+  }
+  if(totalW===0) return null;
+  bestCx/=totalW; bestCy/=totalW; bestR/=totalW;
+
+  // If Kalman is active and candidate is too far, reject (noise)
+  if(K.init&&lostCnt===0){
+    const dx=bestCx-K.x,dy=bestCy-K.y;
+    const dist=Math.sqrt(dx*dx+dy*dy);
+    const maxDist=Math.max(K.px,K.py)*8+50;
+    if(dist>maxDist&&bestConf<0.6) return null; // too far from prediction
+  }
+
+  return {x:bestCx,y:bestCy,r:bestR,conf:Math.min(bestConf+candidates.length*0.05,1),method:bestMethod};
 }
 
-function startCam(){
-  var did=document.getElementById('camsel').value;
-  var constraints={video:{
-    deviceId:did?{ideal:did}:undefined,
-    width:{ideal:1280},height:{ideal:720},
-    frameRate:{ideal:60,min:30}
-  }};
-  navigator.mediaDevices.getUserMedia(constraints).then(function(s){
-    stream=s;
-    vid.srcObject=s;
-    return vid.play();
-  }).then(function(){
-    enumCams();
-    document.getElementById('nocam').style.display='none';
-    document.getElementById('bstart').disabled=true;
-    document.getElementById('bstop').disabled=false;
-    document.getElementById('dot').classList.add('on');
-    running=true;
-    prevGray=null;ballHist=[];spinHist=[];
-    requestAnimationFrame(frame);
-    toast('📷 カメラ起動完了！ボールを映してください');
-  }).catch(function(e){
-    toast('⚠️ カメラエラー: '+e.message,4000);
+// =========================================================
+//  Optical Flow (LK) + Spin
+// =========================================================
+function lkFlow(prev,curr,pts,w,h){
+  const win=9,half=4;
+  return pts.map(({x,y})=>{
+    const xi=x+.5|0,yi=y+.5|0;
+    if(xi<half||xi>=w-half||yi<half||yi>=h-half) return{dx:0,dy:0,ok:false};
+    let Ixx=0,Iyy=0,Ixy=0,Ixt=0,Iyt=0;
+    for(let dy=-half;dy<=half;dy++) for(let dx=-half;dx<=half;dx++){
+      const idx=(yi+dy)*w+(xi+dx);
+      const L=idx>0?idx-1:idx, R=idx<w*h-1?idx+1:idx;
+      const U=idx>=w?idx-w:idx, D=idx<w*(h-1)?idx+w:idx;
+      const Ix=(prev[R]-prev[L])*.5, Iy=(prev[D]-prev[U])*.5;
+      const It=curr[idx]-prev[idx];
+      Ixx+=Ix*Ix;Iyy+=Iy*Iy;Ixy+=Ix*Iy;Ixt+=Ix*It;Iyt+=Iy*It;
+    }
+    const det=Ixx*Iyy-Ixy*Ixy;
+    if(Math.abs(det)<0.3) return{dx:0,dy:0,ok:false};
+    const vx=(Iyy*(-Ixt)-Ixy*(-Iyt))/det;
+    const vy=(Ixx*(-Iyt)-Ixy*(-Ixt))/det;
+    const ok=isFinite(vx)&&isFinite(vy)&&Math.abs(vx)<30&&Math.abs(vy)<30;
+    return{dx:vx,dy:vy,ok};
   });
 }
 
-function stopCam(){
-  running=false;
-  if(raf)cancelAnimationFrame(raf);
-  if(stream)stream.getTracks().forEach(function(t){t.stop()});
-  stream=null;vid.srcObject=null;
-  document.getElementById('nocam').style.display='flex';
-  document.getElementById('bstart').disabled=false;
-  document.getElementById('bstop').disabled=true;
-  document.getElementById('dot').classList.remove('on');
-  resetUI();toast('■ 停止');
-}
-
-function changeCam(){if(running){stopCam();setTimeout(startCam,300)}}
-
-function resetUI(){
-  ['mspin','mrpm','mspd','mang'].forEach(function(id){document.getElementById(id).textContent='--'});
-  document.getElementById('sname').textContent='検出待ち';
-  document.getElementById('ssub').textContent='カメラを起動してください';
-  document.getElementById('sarr').textContent='⬤';
-  document.getElementById('cpct').textContent='0%';
-  document.getElementById('cfill').style.width='0%';
-}
-
-function gray(r,g,b){return 0.299*r+0.587*g+0.114*b}
-
-function getGray(id){
-  var d=id.data,n=id.width*id.height,a=new Float32Array(n);
-  for(var i=0;i<n;i++)a[i]=gray(d[i*4],d[i*4+1],d[i*4+2]);
-  return a;
-}
-
-function detectBall(id){
-  var d=id.data,w=id.width,h=id.height;
-  var mode=document.getElementById('bcolor').value;
-  var sens=parseInt(document.getElementById('sens').value);
-  var sx=0,sy=0,cnt=0,mnx=w,mxx=0,mny=h,mxy=0;
-  for(var y=0;y<h;y+=2){
-    for(var x=0;x<w;x+=2){
-      var i=(y*w+x)*4,r=d[i],g=d[i+1],b=d[i+2],ok=false;
-      if(mode==='white'){var br=(r+g+b)/3,sat=Math.max(r,g,b)-Math.min(r,g,b);ok=br>200-sens*5&&sat<40+sens*3}
-      else if(mode==='orange'){ok=r>200&&g>80&&g<170&&b<80}
-      else{var br2=(r+g+b)/3,sat2=Math.max(r,g,b)-Math.min(r,g,b);ok=(br2>190&&sat2<50)||(r>200&&g>80&&g<180&&b<80)}
-      if(ok){sx+=x;sy+=y;cnt++;if(x<mnx)mnx=x;if(x>mxx)mxx=x;if(y<mny)mny=y;if(y>mxy)mxy=y}
-    }
-  }
-  if(cnt<8)return null;
-  var cx=sx/cnt,cy=sy/cnt,rad=Math.max(mxx-mnx,mxy-mny)/2;
-  if(rad<8||rad>120)return null;
-  var exp=Math.PI*rad*rad/4,rnd=Math.min(cnt/exp,1.5);
-  if(rnd<0.15)return null;
-  return{x:cx,y:cy,r:rad,conf:Math.min(rnd*0.7+(cnt/200)*0.3,1)};
-}
-
-function lk(prev,curr,pts,w,h){
-  var res=[],half=4;
-  for(var pi=0;pi<pts.length;pi++){
-    var xi=Math.round(pts[pi].x),yi=Math.round(pts[pi].y);
-    if(xi<half||xi>=w-half||yi<half||yi>=h-half){res.push({dx:0,dy:0,v:false});continue}
-    var Ixx=0,Iyy=0,Ixy=0,Ixt=0,Iyt=0;
-    for(var dy=-half;dy<=half;dy++){
-      for(var dx=-half;dx<=half;dx++){
-        var cx2=xi+dx,cy2=yi+dy,idx=cy2*w+cx2;
-        var Ix=(prev[idx+1]-prev[idx-1])*0.5;
-        var Iy=(cy2>0&&cy2<h-1)?(prev[idx+w]-prev[idx-w])*0.5:0;
-        var It=curr[idx]-prev[idx];
-        Ixx+=Ix*Ix;Iyy+=Iy*Iy;Ixy+=Ix*Iy;Ixt+=Ix*It;Iyt+=Iy*It;
-      }
-    }
-    var det=Ixx*Iyy-Ixy*Ixy;
-    if(Math.abs(det)<1e-5){res.push({dx:0,dy:0,v:false});continue}
-    var vx=(Iyy*(-Ixt)-Ixy*(-Iyt))/det;
-    var vy=(Ixx*(-Iyt)-Ixy*(-Ixt))/det;
-    res.push({dx:vx,dy:vy,v:Math.abs(vx)<30&&Math.abs(vy)<30});
-  }
-  return res;
-}
-
-function gridPts(cx,cy,rad){
-  var pts=[],r2=(rad*0.8)*(rad*0.8),step=rad*1.6/8;
-  for(var dy=-rad*0.8;dy<=rad*0.8;dy+=step)
-    for(var dx=-rad*0.8;dx<=rad*0.8;dx+=step)
-      if(dx*dx+dy*dy<=r2)pts.push({x:cx+dx,y:cy+dy});
+function gridPts(cx,cy,r,n=100){
+  const pts=[],R=(r*.82)**2,step=r*1.64/Math.sqrt(n);
+  for(let dy=-r*.82;dy<=r*.82;dy+=step) for(let dx=-r*.82;dx<=r*.82;dx+=step)
+    if(dx*dx+dy*dy<=R) pts.push({x:cx+dx,y:cy+dy});
   return pts;
 }
 
-function spinFromFlow(flows,pts,bx,by){
-  if(!flows||!flows.length)return null;
-  var curl=0,adx=0,ady=0,n=0;
-  for(var i=0;i<flows.length;i++){
-    if(!flows[i].v)continue;
-    var rx=pts[i].x-bx,ry=pts[i].y-by,r=Math.sqrt(rx*rx+ry*ry);
-    if(r<1)continue;
-    curl+=(flows[i].dx*(-ry/r))+(flows[i].dy*(rx/r));
-    adx+=flows[i].dx;ady+=flows[i].dy;n++;
+function calcSpin(flows,pts,cx,cy,curFps){
+  let curl=0,vx=0,vy=0,n=0;
+  for(let i=0;i<flows.length;i++){
+    const f=flows[i]; if(!f.ok) continue;
+    const rx=pts[i].x-cx,ry=pts[i].y-cy;
+    const r=Math.sqrt(rx*rx+ry*ry)+.01;
+    curl+=f.dx*(-ry/r)+f.dy*(rx/r);
+    vx+=f.dx; vy+=f.dy; n++;
   }
-  if(n<3)return null;
-  curl/=n;adx/=n;ady/=n;
-  var rps=Math.abs(curl)*30*0.15;
-  var type,arrow;
-  if(Math.abs(curl)<0.3){type='ナックル';arrow='⬤'}
-  else{
-    var cw=curl>0;
-    var mh=Math.abs(adx)>Math.abs(ady);
-    if(mh){type=cw?'トップスピン':'バックスピン';arrow=cw?'🔃':'🔄'}
-    else{type=cw?'右サイドスピン':'左サイドスピン';arrow=cw?'↩️':'↪️'}
+  if(n<5) return null;
+  curl/=n; vx/=n; vy/=n;
+  const rps=Math.abs(curl)*curFps*0.15;
+  const ac=Math.abs(curl);
+  let type='ナックル',arrow='⬤';
+  if(ac>0.22){
+    const cw=curl>0,h=Math.abs(vx)>Math.abs(vy);
+    if(h){type=cw?'トップスピン':'バックスピン';arrow=cw?'🔃':'🔄';}
+    else{type=cw?'右サイドスピン':'左サイドスピン';arrow=cw?'↩️':'↪️';}
   }
-  return{rps:rps,type:type,arrow:arrow,curl:curl,adx:adx,ady:ady};
+  return{rps,curl,vx,vy,type,arrow};
 }
 
-function frame(ts){
-  if(!running){raf=null;return}
-  raf=requestAnimationFrame(frame);
-  if(ts-lastTs<16)return;
-  lastTs=ts;
-  if(vid.readyState<2)return;
-  var vw=vid.videoWidth,vh=vid.videoHeight;
-  if(!vw||!vh)return;
-  if(ov.width!==vw){ov.width=vw;ov.height=vh}
-  if(hid.width!==vw){hid.width=vw;hid.height=vh}
-  hctx.drawImage(vid,0,0,vw,vh);
-  var id=hctx.getImageData(0,0,vw,vh);
-  var ball=detectBall(id);
-  var g2=getGray(id);
-  var spin=null;
-  if(ball&&prevGray){
-    var pts=gridPts(ball.x,ball.y,ball.r);
-    if(pts.length>=4){
-      var flows=lk(prevGray,g2,pts,vw,vh);
-      spin=spinFromFlow(flows,pts,ball.x,ball.y);
+// =========================================================
+//  Main Loop
+// =========================================================
+function loop(t){
+  if(!running){rafId=null;return}
+  rafId=requestAnimationFrame(loop);
+  const dt=t-lastT; if(dt<12) return;
+  fpsSmooth=fpsSmooth*.9+(1000/Math.max(dt,1))*.1;
+  lastT=t;
+  if(vid.readyState<2) return;
+  const vw=vid.videoWidth,vh=vid.videoHeight;
+  if(!vw||!vh) return;
+  if(oc.width!==vw){oc.width=vw;oc.height=vh}
+  if(dc.width!==vw){dc.width=vw;dc.height=vh}
+  if(mc.width!==vw){mc.width=vw;mc.height=vh}
+
+  dctx.drawImage(vid,0,0,vw,vh);
+  const imgData=dctx.getImageData(0,0,vw,vh);
+  const gray=toGray(imgData.data,vw,vh);
+
+  const raw=detectBall(imgData,gray,vw,vh);
+  let ball=null;
+
+  if(raw){
+    const useKal=document.getElementById('useKalman').checked;
+    let kpos;
+    if(useKal) kpos=kUpdate(raw.x,raw.y);
+    else kpos={x:raw.x,y:raw.y};
+    ball={x:kpos.x,y:kpos.y,r:raw.r,conf:raw.conf,method:raw.method};
+    lastBall=ball; lostCnt=0; detCnt++;
+  } else {
+    lostCnt++;
+    const pred=kPredict();
+    if(document.getElementById('useKalman').checked&&pred&&lastBall&&lostCnt<=10){
+      ball={x:pred.x,y:pred.y,r:lastBall.r,conf:Math.max(0.1,lastBall.conf-lostCnt*.08),method:'predict'};
+      kalCnt++;
     }
   }
-  prevGray=g2;
-  if(ball){ballHist.push({x:ball.x,y:ball.y,t:ts});if(ballHist.length>60)ballHist.shift()}
-  if(spin&&spin.rps>0){spinHist.push(spin.rps);if(spinHist.length>60)spinHist.shift()}
-  var spd=0,ang=0;
-  if(ballHist.length>=2){
-    var a=ballHist[ballHist.length-1],b=ballHist[ballHist.length-2];
-    var ddx=a.x-b.x,ddy=a.y-b.y;
-    spd=Math.sqrt(ddx*ddx+ddy*ddy);
-    ang=Math.atan2(ddy,ddx)*180/Math.PI;
+
+  // Spin via LK flow
+  let spin=null;
+  if(ball&&prevGray&&ball.r>=5){
+    const pts=gridPts(ball.x,ball.y,ball.r,100);
+    if(pts.length>=6){
+      const flows=lkFlow(prevGray,gray,pts,vw,vh);
+      spin=calcSpin(flows,pts,ball.x,ball.y,fpsSmooth);
+    }
   }
+
+  prevPrevGray=prevGray;
+  prevGray=gray;
+
+  if(ball&&ball.conf>0.2){
+    trail.push({x:ball.x,y:ball.y,t});
+    if(trail.length>100) trail.shift();
+  }
+  if(spin&&spin.rps>0.2){spinHist.push(spin.rps);if(spinHist.length>80) spinHist.shift();}
+
+  // Speed from trail
+  let spd=0;
+  if(trail.length>=4){
+    const a=trail[trail.length-1],b=trail[trail.length-4];
+    const dx=a.x-b.x,dy=a.y-b.y;
+    spd=Math.sqrt(dx*dx+dy*dy)/3;
+  }
+  const spdKmh=spd*fpsSmooth*0.036;
+
+  // Draw
   octx.clearRect(0,0,vw,vh);
-  draw(octx,ball,spin,spd,ang,vw,vh);
-  updateUI(ball,spin,spd,ang);
+  if(document.getElementById('dbgMode').checked) drawDebug(imgData,vw,vh);
+  drawScene(ball,spin,spdKmh,vw,vh);
+  updateUI(ball,spin,spdKmh);
   drawGauge(spin?spin.rps:0);
   drawHist();
-  var conf=ball?ball.conf:0;
-  var p=Math.round(conf*100);
-  document.getElementById('cpct').textContent=p+'%';
-  var cf=document.getElementById('cfill');
-  cf.style.width=p+'%';
-  cf.style.background=p>70?'#00ff88':p>40?'#ffcc00':'#ff4444';
+
+  // Debug overlay text
+  document.getElementById('dbgOverlay').textContent=
+    document.getElementById('dbgMode').checked?
+    `FPS:${fpsSmooth.toFixed(0)} | 検出:${raw?raw.method:'miss'} | r=${ball?ball.r.toFixed(0):'--'} | conf:${ball?(ball.conf*100).toFixed(0)+'%':'--'}`:'';
+
+  document.getElementById('statDet').textContent=detCnt;
+  document.getElementById('statLost').textContent=lostCnt;
+  document.getElementById('statKal').textContent=kalCnt;
+  document.getElementById('statFps').textContent=fpsSmooth.toFixed(0);
 }
 
-function draw(c,ball,spin,spd,ang,w,h){
-  var trail=document.getElementById('trail').checked;
-  if(trail&&ballHist.length>2){
-    c.beginPath();c.moveTo(ballHist[0].x,ballHist[0].y);
-    for(var i=1;i<ballHist.length;i++)c.lineTo(ballHist[i].x,ballHist[i].y);
-    c.strokeStyle='rgba(0,180,255,0.35)';c.lineWidth=2;c.stroke();
+// =========================================================
+//  Debug Overlay
+// =========================================================
+function drawDebug(imgData,w,h){
+  const col=document.getElementById('ballCol').value;
+  const brightThr=+document.getElementById('rBright').value;
+  const {data}=imgData;
+  // Highlight detected pixels
+  const overlay=octx.createImageData(w,h);
+  for(let i=0;i<w*h;i++){
+    const r=data[i*4],g=data[i*4+1],b=data[i*4+2];
+    const [hh,s,v]=rgb2hsv(r,g,b);
+    const lum=(r*77+g*150+b*29)>>8;
+    let cHit=false, bHit=lum>=brightThr;
+    const sens=+document.getElementById('rSens').value, tol=sens*0.025;
+    if(col==='white') cHit=v>0.72-tol&&s<0.20+tol;
+    else if(col==='orange') cHit=(hh<35||hh>345)&&s>0.45&&v>0.45;
+    else if(col==='yellow') cHit=hh>=38&&hh<=72&&s>0.38&&v>0.45;
+    else cHit=(v>0.78-tol&&s<0.22+tol)||((hh<35||hh>345)&&s>0.45&&v>0.45)||(hh>=38&&hh<=72&&s>0.38&&v>0.45);
+    if(cHit){overlay.data[i*4]=0;overlay.data[i*4+1]=255;overlay.data[i*4+2]=0;overlay.data[i*4+3]=70;}
+    else if(bHit){overlay.data[i*4]=0;overlay.data[i*4+1]=100;overlay.data[i*4+2]=255;overlay.data[i*4+3]=50;}
   }
-  if(!ball)return;
-  var col=spin&&spin.rps>5?(spin.curl>0?'#ff6600':'#0066ff'):'#00ff88';
-  c.beginPath();c.arc(ball.x,ball.y,ball.r,0,Math.PI*2);
-  c.strokeStyle=col;c.lineWidth=3;c.stroke();
-  var gr=c.createRadialGradient(ball.x,ball.y,0,ball.x,ball.y,ball.r);
-  gr.addColorStop(0,col+'22');gr.addColorStop(1,'transparent');
-  c.fillStyle=gr;c.fill();
-  if(spin&&spin.rps>1){
-    var ar=ball.r+12,cw=spin.curl>0;
-    c.beginPath();c.arc(ball.x,ball.y,ar,-Math.PI*0.8,Math.PI*0.8,!cw);
-    c.strokeStyle=cw?'#ff9900':'#00aaff';c.lineWidth=3;c.setLineDash([6,4]);c.stroke();c.setLineDash([]);
-  }
-  if(spd>2&&ballHist.length>=2){
-    var la=ballHist[ballHist.length-1],lb=ballHist[ballHist.length-2];
-    var vx=(la.x-lb.x)*3,vy=(la.y-lb.y)*3;
-    c.beginPath();c.moveTo(ball.x,ball.y);c.lineTo(ball.x+vx,ball.y+vy);
-    c.strokeStyle='#00d4ff';c.lineWidth=2.5;c.stroke();
-    c.beginPath();c.arc(ball.x+vx,ball.y+vy,4,0,Math.PI*2);c.fillStyle='#00d4ff';c.fill();
-  }
-  c.font='bold 12px monospace';c.fillStyle='#fff';c.shadowColor='#000';c.shadowBlur=4;
-  if(spin)c.fillText(spin.rps.toFixed(1)+' rps',ball.x-ball.r,ball.y-ball.r-18);
-  c.fillText(spd.toFixed(1)+' px/f',ball.x-ball.r,ball.y-ball.r-4);
-  c.shadowBlur=0;
-  if(spin){c.fillStyle=col;c.fillText(spin.type,ball.x-ball.r,ball.y+ball.r+18)}
+  octx.putImageData(overlay,0,0);
 }
 
-function updateUI(ball,spin,spd,ang){
-  if(!ball)return;
-  if(spin&&spin.rps>0){
-    document.getElementById('mspin').textContent=spin.rps.toFixed(1);
-    document.getElementById('mrpm').textContent=(spin.rps*60).toFixed(0);
-    document.getElementById('sname').textContent=spin.type;
-    document.getElementById('sarr').textContent=spin.arrow;
-    var subs={'トップスピン':'前進回転 | ボールが沈む','バックスピン':'後退回転 | ボールが浮く','右サイドスピン':'右方向回転','左サイドスピン':'左方向回転','ナックル':'無回転 | 変化球'};
-    document.getElementById('ssub').textContent=subs[spin.type]||'';
+// =========================================================
+//  Scene Drawing
+// =========================================================
+function drawScene(ball,spin,spdKmh,vw,vh){
+  // Trail
+  if(document.getElementById('showTrail').checked&&trail.length>2){
+    for(let i=1;i<trail.length;i++){
+      const a=(i+1)/trail.length;
+      octx.beginPath();octx.moveTo(trail[i-1].x,trail[i-1].y);octx.lineTo(trail[i].x,trail[i].y);
+      octx.strokeStyle=`rgba(0,170,255,${a*0.45})`;octx.lineWidth=2.5;octx.stroke();
+    }
   }
-  document.getElementById('mspd').textContent=spd.toFixed(1);
-  document.getElementById('mang').textContent=ang.toFixed(1)+'°';
+  if(!ball) return;
+  const{x,y,r,method}=ball;
+  const sc=spin?(spin.curl>0.25?'#ff8800':spin.curl<-0.25?'#0088ff':'#00ff88'):'#00ff88';
+  const isPred=method==='predict';
+
+  // Glow
+  const grd=octx.createRadialGradient(x,y,0,x,y,r*2);
+  grd.addColorStop(0,sc+'2a');grd.addColorStop(1,'transparent');
+  octx.beginPath();octx.arc(x,y,r*2,0,Math.PI*2);octx.fillStyle=grd;octx.fill();
+
+  // Outer dashed ring
+  octx.beginPath();octx.arc(x,y,r+10,0,Math.PI*2);
+  octx.strokeStyle=isPred?'rgba(255,220,0,0.3)':`${sc}55`;
+  octx.lineWidth=1.5;octx.setLineDash([5,5]);octx.stroke();octx.setLineDash([]);
+
+  // Main circle
+  octx.beginPath();octx.arc(x,y,r,0,Math.PI*2);
+  octx.strokeStyle=sc;octx.lineWidth=3;octx.stroke();
+  const grd2=octx.createRadialGradient(x,y,0,x,y,r);
+  grd2.addColorStop(0,sc+'1a');grd2.addColorStop(1,'transparent');
+  octx.fillStyle=grd2;octx.fill();
+
+  // Spin arc
+  if(spin&&Math.abs(spin.curl)>0.2){
+    const ar=r+16,cw=spin.curl>0;
+    octx.beginPath();octx.arc(x,y,ar,-Math.PI*.75,Math.PI*.75,!cw);
+    octx.strokeStyle=cw?'#ff9900':'#44aaff';octx.lineWidth=3;octx.setLineDash([6,3]);octx.stroke();octx.setLineDash([]);
+    const ea=cw?Math.PI*.75:-Math.PI*.75;
+    const ax=x+ar*Math.cos(ea),ay=y+ar*Math.sin(ea),d=cw?-1:1;
+    octx.beginPath();octx.moveTo(ax,ay);
+    octx.lineTo(ax+d*9*Math.cos(ea+Math.PI/2),ay+d*9*Math.sin(ea+Math.PI/2));
+    octx.lineTo(ax+d*9*Math.cos(ea-Math.PI/2),ay+d*9*Math.sin(ea-Math.PI/2));
+    octx.closePath();octx.fillStyle=cw?'#ff9900':'#44aaff';octx.fill();
+  }
+
+  // Velocity arrow
+  if(trail.length>=4&&spdKmh>1){
+    const a=trail[trail.length-1],b=trail[Math.max(0,trail.length-5)];
+    const dx=a.x-b.x,dy=a.y-b.y,mag=Math.sqrt(dx*dx+dy*dy)||1;
+    const sc2=Math.min(mag*3,r*3);
+    octx.beginPath();octx.moveTo(x,y);octx.lineTo(x+dx/mag*sc2,y+dy/mag*sc2);
+    octx.strokeStyle='#00ddff';octx.lineWidth=2.5;octx.stroke();
+    octx.beginPath();octx.arc(x+dx/mag*sc2,y+dy/mag*sc2,5,0,Math.PI*2);octx.fillStyle='#00ddff';octx.fill();
+  }
+
+  // Crosshair
+  octx.strokeStyle='rgba(255,255,255,0.25)';octx.lineWidth=1;
+  octx.beginPath();octx.moveTo(x-8,y);octx.lineTo(x+8,y);octx.stroke();
+  octx.beginPath();octx.moveTo(x,y-8);octx.lineTo(x,y+8);octx.stroke();
+
+  // Labels
+  octx.font='bold 12px monospace';octx.shadowColor='#000';octx.shadowBlur=5;
+  octx.fillStyle='#fff';
+  if(spin) octx.fillText(`${spin.rps.toFixed(1)}rps ${spin.type}`,x-r,y-r-18);
+  octx.fillStyle='#00ddff'; octx.fillText(`${spdKmh.toFixed(1)}km/h`,x-r,y-r-4);
+  if(isPred){octx.fillStyle='#ffcc00';octx.fillText('予測中',x-r,y+r+16);}
+  octx.shadowBlur=0;
 }
 
+// =========================================================
+//  UI
+// =========================================================
+function resetUI(){
+  ['mSpin','mRpm','mSpd','mConf'].forEach(id=>document.getElementById(id).textContent='--');
+  document.getElementById('stName').textContent='検出待ち';
+  document.getElementById('stSub').textContent='カメラを起動してください';
+  document.getElementById('stArrow').textContent='⬤';
+  document.getElementById('confTxt').textContent='0%';
+  document.getElementById('confBar').style.width='0%';
+  document.getElementById('methodTxt').textContent='---';
+}
+function updateUI(ball,spin,spdKmh){
+  if(ball){
+    const c=(ball.conf*100)|0;
+    document.getElementById('mConf').textContent=c+'%';
+    document.getElementById('confTxt').textContent=c+'%';
+    const cf=document.getElementById('confBar');
+    cf.style.width=c+'%'; cf.style.background=c>65?'#00ff88':c>35?'#ffcc00':'#ff4444';
+    document.getElementById('methodTxt').textContent=ball.method||'---';
+  }
+  document.getElementById('mSpd').textContent=spdKmh.toFixed(1);
+  if(spin){
+    document.getElementById('mSpin').textContent=spin.rps.toFixed(1);
+    document.getElementById('mRpm').textContent=(spin.rps*60).toFixed(0);
+    document.getElementById('stName').textContent=spin.type;
+    document.getElementById('stArrow').textContent=spin.arrow;
+    const subs={'トップスピン':'前進回転・ドライブ','バックスピン':'後退回転・カット','右サイドスピン':'右方向サイドスピン','左サイドスピン':'左方向サイドスピン','ナックル':'無回転・ナックル'};
+    document.getElementById('stSub').textContent=subs[spin.type]||'';
+  }
+}
+
+// =========================================================
+//  Canvas Drawings
+// =========================================================
 function drawGauge(rps){
-  var c=document.getElementById('gauge'),g=c.getContext('2d'),w=c.width,h=c.height;
-  g.clearRect(0,0,w,h);
-  var cx=w/2,cy=h-12,r=h-20,sa=Math.PI,ea=2*Math.PI,max=50;
-  var cl=Math.min(rps,max),fa=sa+(cl/max)*(ea-sa);
-  g.beginPath();g.arc(cx,cy,r,sa,ea);g.strokeStyle='#1a3060';g.lineWidth=16;g.stroke();
+  const c=document.getElementById('gaugeC'),g=c.getContext('2d');
+  const W=c.width,H=c.height;g.clearRect(0,0,W,H);
+  const cx=W/2,cy=H-12,R=H-20,mx=60;
+  const sa=Math.PI,ea=2*Math.PI;
+  g.beginPath();g.arc(cx,cy,R,sa,ea);g.strokeStyle='#0d2040';g.lineWidth=18;g.stroke();
   if(rps>0){
-    var gr=g.createLinearGradient(cx-r,cy,cx+r,cy);
-    gr.addColorStop(0,'#0066ff');gr.addColorStop(.5,'#ff9900');gr.addColorStop(1,'#ff2200');
-    g.beginPath();g.arc(cx,cy,r,sa,fa);g.strokeStyle=gr;g.lineWidth=16;g.lineCap='round';g.stroke();g.lineCap='butt';
+    const fa=sa+Math.min(rps/mx,1)*(ea-sa);
+    const gr=g.createLinearGradient(cx-R,cy,cx+R,cy);
+    gr.addColorStop(0,'#0055ff');gr.addColorStop(.5,'#ff8800');gr.addColorStop(1,'#ff1100');
+    g.beginPath();g.arc(cx,cy,R,sa,fa);g.strokeStyle=gr;g.lineWidth=18;g.lineCap='round';g.stroke();g.lineCap='butt';
   }
-  for(var i=0;i<=5;i++){
-    var a=sa+(i/5)*(ea-sa);
-    var tx1=cx+(r-10)*Math.cos(a),ty1=cy+(r-10)*Math.sin(a);
-    var tx2=cx+(r+2)*Math.cos(a),ty2=cy+(r+2)*Math.sin(a);
-    g.beginPath();g.moveTo(tx1,ty1);g.lineTo(tx2,ty2);g.strokeStyle='#2a4080';g.lineWidth=2;g.stroke();
-    g.fillStyle='#4a7aaa';g.font='9px monospace';g.textAlign='center';
-    g.fillText(i*10,cx+(r+12)*Math.cos(a),cy+(r+12)*Math.sin(a));
+  for(let i=0;i<=6;i++){
+    const a=sa+(i/6)*(ea-sa);
+    g.beginPath();g.moveTo(cx+(R-10)*Math.cos(a),cy+(R-10)*Math.sin(a));
+    g.lineTo(cx+(R+2)*Math.cos(a),cy+(R+2)*Math.sin(a));
+    g.strokeStyle='#1a3050';g.lineWidth=2;g.stroke();
+    g.fillStyle='#3a5080';g.font='9px monospace';g.textAlign='center';
+    g.fillText(i*10,cx+(R+13)*Math.cos(a),cy+(R+13)*Math.sin(a));
   }
-  var na=sa+(cl/max)*(ea-sa);
-  g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+(r-4)*Math.cos(na),cy+(r-4)*Math.sin(na));
+  const na=sa+Math.min(rps/mx,1)*(ea-sa);
+  g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+(R-4)*Math.cos(na),cy+(R-4)*Math.sin(na));
   g.strokeStyle='#fff';g.lineWidth=3;g.lineCap='round';g.stroke();g.lineCap='butt';
   g.beginPath();g.arc(cx,cy,5,0,Math.PI*2);g.fillStyle='#fff';g.fill();
-  g.fillStyle='#ff9900';g.font='bold 18px monospace';g.textAlign='center';
-  g.fillText(rps.toFixed(1)+' rps',cx,cy-18);
+  g.fillStyle='#ff9900';g.font='bold 17px monospace';g.textAlign='center';
+  g.fillText(rps.toFixed(1)+' rps',cx,cy-17);
 }
 
 function drawHist(){
-  var c=document.getElementById('hist'),g=c.getContext('2d'),w=c.width,h=c.height;
-  g.clearRect(0,0,w,h);g.fillStyle='#060d20';g.fillRect(0,0,w,h);
-  if(spinHist.length<2){g.fillStyle='#2a4080';g.font='11px monospace';g.textAlign='center';g.fillText('データ蓄積中...',w/2,h/2);return}
-  var mx=Math.max.apply(null,spinHist.concat([5])),pad=10;
-  g.strokeStyle='#1a3060';g.lineWidth=1;
-  for(var i=0;i<=3;i++){var y=pad+(h-2*pad)*(1-i/3);g.beginPath();g.moveTo(pad,y);g.lineTo(w-pad,y);g.stroke()}
-  var gr=g.createLinearGradient(pad,0,w-pad,0);
-  gr.addColorStop(0,'#0066ff');gr.addColorStop(.5,'#ff9900');gr.addColorStop(1,'#ff2200');
+  const c=document.getElementById('histC'),g=c.getContext('2d');
+  const W=c.width,H=c.height;g.clearRect(0,0,W,H);
+  g.fillStyle='#050c1c';g.fillRect(0,0,W,H);
+  if(spinHist.length<2){g.fillStyle='#2a4060';g.font='11px monospace';g.textAlign='center';g.fillText('データ蓄積中...',W/2,H/2);return;}
+  const mx=Math.max(...spinHist,5),pd=12;
+  for(let i=0;i<=3;i++){const y=pd+(H-2*pd)*(1-i/3);g.beginPath();g.moveTo(pd,y);g.lineTo(W-pd,y);g.strokeStyle='#0d2040';g.lineWidth=1;g.stroke();}
+  const gr=g.createLinearGradient(pd,0,W-pd,0);
+  gr.addColorStop(0,'#0055ff');gr.addColorStop(.5,'#ff8800');gr.addColorStop(1,'#ff1100');
   g.beginPath();
-  spinHist.forEach(function(v,i){
-    var x=pad+(w-2*pad)*i/(spinHist.length-1),y=pad+(h-2*pad)*(1-v/mx);
+  spinHist.forEach((v,i)=>{
+    const x=pd+(W-2*pd)*i/(spinHist.length-1),y=pd+(H-2*pd)*(1-v/mx);
     i===0?g.moveTo(x,y):g.lineTo(x,y);
   });
-  g.strokeStyle=gr;g.lineWidth=2;g.stroke();
+  g.strokeStyle=gr;g.lineWidth=2.5;g.stroke();
+  g.lineTo(W-pd,H-pd);g.lineTo(pd,H-pd);g.closePath();
+  g.fillStyle='rgba(0,80,255,0.07)';g.fill();
 }
 
-drawGauge(0);drawHist();
-enumCams();
+// Init
+drawGauge(0); drawHist();
+navigator.mediaDevices?.enumerateDevices().then(devs=>{
+  const cams=devs.filter(d=>d.kind==='videoinput');
+  const sel=document.getElementById('camSel');sel.innerHTML='';
+  cams.forEach((c,i)=>{const o=document.createElement('option');o.value=c.deviceId;o.textContent=c.label||`カメラ${i+1}`;sel.appendChild(o);});
+}).catch(()=>{});
 </script>
 </body>
 </html>

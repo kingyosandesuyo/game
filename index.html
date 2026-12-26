@@ -1,95 +1,92 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>蒼の館からの脱出</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div id="game-wrapper">
-    <!-- ゲームメインキャンバス -->
     <canvas id="gameCanvas" width="800" height="560"></canvas>
 
-    <!-- 上部ステータスHUD -->
+    <!-- HUD -->
     <div id="hud-top">
       <div id="room-name">玄関ホール</div>
+      <div id="chase-warning" class="hidden">⚠️ 蒼い影が接近中！</div>
       <div id="timer">00:00</div>
-      <div id="chase-warning" class="hidden">⚠️ 蒼い影が接近中！クローゼットに隠れろ！</div>
     </div>
 
-    <!-- 至近距離アクション表示 -->
-    <div id="interact-prompt" class="hidden">Enterで漁る</div>
+    <!-- 至近距離プロンプト -->
+    <div id="interact-prompt" class="hidden"></div>
 
-    <!-- 下部インベントリ＆操作ガイド -->
+    <!-- スマホ用バーチャルコントローラ -->
+    <div id="mobile-controls" class="hidden">
+      <div class="dpad" aria-label="移動パッド">
+        <button type="button" class="pad-btn up" data-dir="up">▲</button>
+        <button type="button" class="pad-btn left" data-dir="left">◀</button>
+        <button type="button" class="pad-btn right" data-dir="right">▶</button>
+        <button type="button" class="pad-btn down" data-dir="down">▼</button>
+      </div>
+      <button type="button" id="mobile-action-btn" class="action-btn">漁る</button>
+    </div>
+
+    <!-- メッセージボックス（約3秒で自動消滅・クリック判定を吸わない） -->
+    <div id="message-box" class="hidden">
+      <div id="message-text"></div>
+    </div>
+
+    <!-- 謎解きモーダル -->
+    <div id="puzzle-modal" class="hidden">
+      <div class="modal-content">
+        <button type="button" id="modal-close" aria-label="閉じる">×</button>
+        <h2 id="puzzle-title"></h2>
+        <p id="puzzle-desc"></p>
+        <div id="puzzle-body"></div>
+        <div id="puzzle-feedback"></div>
+      </div>
+    </div>
+
+    <!-- タイトル画面 -->
+    <div id="title-screen" class="overlay">
+      <h1>蒼の館からの脱出</h1>
+      <p class="subtitle">探索・謎解き・隠れ鬼ホラー</p>
+      <div class="device-select">
+        <p class="device-label">遊ぶ端末を選んでください</p>
+        <div class="device-buttons">
+          <button type="button" id="start-pc-btn" class="primary-btn">PC版で始める</button>
+          <button type="button" id="start-mobile-btn" class="secondary-btn">スマホ版で始める</button>
+        </div>
+      </div>
+      <div class="rule-box">
+        <p>・館内の5つの部屋を探索し、アイテムと謎解きで「玄関の黄金鍵」を手に入れよう。</p>
+        <p>・<strong>蒼い影</strong>に捕まると最初からやり直し。クローゼットに隠れてやり過ごそう。</p>
+        <p>・メッセージは約3秒で自動で消えます。</p>
+      </div>
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div id="gameover-screen" class="overlay hidden">
+      <h1 class="danger-text">YOU DIED</h1>
+      <p class="subtitle">蒼い影に捕まってしまった……</p>
+      <button type="button" id="retry-btn" class="primary-btn">最初からやり直す</button>
+    </div>
+
+    <!-- クリア画面 -->
+    <div id="clear-screen" class="overlay hidden">
+      <h1 class="clear-text">ESCAPE SUCCESS</h1>
+      <p class="subtitle">あなたは蒼の館から生還した！</p>
+      <p id="clear-time"></p>
+      <button type="button" id="restart-btn" class="primary-btn">もう一度遊ぶ</button>
+    </div>
+
+    <!-- 下部HUD -->
     <div id="hud-bottom">
       <div id="inventory">
         <span class="inv-label">所持品:</span>
         <div id="inv-slots"></div>
       </div>
       <div id="controls-hint">移動: WASD / 矢印キー ｜ 調べる: Enter</div>
-    </div>
-
-    <!-- スマホ用バーチャルコントローラ（スマホモード時のみ表示） -->
-    <div id="mobile-controls" class="hidden" aria-label="スマホ操作パッド">
-      <div class="dpad">
-        <button class="pad-btn up" data-dir="up" aria-label="上">▲</button>
-        <button class="pad-btn left" data-dir="left" aria-label="左">◀</button>
-        <button class="pad-btn right" data-dir="right" aria-label="右">▶</button>
-        <button class="pad-btn down" data-dir="down" aria-label="下">▼</button>
-      </div>
-      <button id="mobile-action-btn" class="action-btn" type="button">漁る</button>
-    </div>
-
-    <!-- メッセージウィンドウ -->
-    <div id="message-box" class="hidden">
-      <p id="message-text"></p>
-      <span class="msg-next">▼ Enter / タップで閉じる</span>
-    </div>
-
-    <!-- 謎解きモーダル -->
-    <div id="puzzle-modal" class="hidden">
-      <div class="modal-content">
-        <button id="modal-close" title="閉じる">×</button>
-        <h2 id="puzzle-title"></h2>
-        <p id="puzzle-desc"></p>
-        <div id="puzzle-body"></div>
-        <p id="puzzle-feedback"></p>
-      </div>
-    </div>
-
-    <!-- タイトル画面（機種選択） -->
-    <div id="title-screen" class="overlay">
-      <h1>蒼の館からの脱出</h1>
-      <p class="subtitle">〜2Dホラー謎解き脱出ゲーム〜</p>
-      <div class="device-select">
-        <p class="device-label">プレイする環境を選択してください</p>
-        <div class="device-buttons">
-          <button id="start-pc-btn" class="primary-btn" type="button">PCでプレイ</button>
-          <button id="start-mobile-btn" class="secondary-btn" type="button">スマホでプレイ</button>
-        </div>
-      </div>
-      <div class="rule-box">
-        <p><strong>【操作方法】</strong></p>
-        <p>・移動：WASD / 矢印キー（スマホは画面十字キー）</p>
-        <p>・調べる / 扉移動 / 謎解き：近づいて Enter（スマホは「漁る」ボタン）</p>
-        <p>・追跡回避：追われたら部屋を移動し、クローゼットに隠れる</p>
-      </div>
-    </div>
-
-    <!-- ゲームオーバー画面 -->
-    <div id="gameover-screen" class="overlay hidden">
-      <h1 class="danger-text">捕まってしまった……</h1>
-      <p>蒼い影に追いつかれ、意識が闇に飲まれた。</p>
-      <button id="retry-btn" class="primary-btn">直前のチェックポイントから再開</button>
-    </div>
-
-    <!-- クリア画面 -->
-    <div id="clear-screen" class="overlay hidden">
-      <h1 class="clear-text">脱出成功！</h1>
-      <p>あなたは恐ろしい蒼の館から生還した。</p>
-      <p id="clear-time"></p>
-      <button id="restart-btn" class="primary-btn">最初からもう一度遊ぶ</button>
     </div>
   </div>
 

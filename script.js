@@ -1,5 +1,11 @@
 /**
- * 蒼の館からの脱出 - メインゲームロジック（障害物迂回BFS経路探索AI実装版）
+ * 蒼の館からの脱出 - メインゲームロジック
+ * ・死亡時は最初からやり直し
+ * ・敵出現時に謎解きモーダルを自動で閉じる
+ * ・下部メッセージは約3秒で自動消滅（クリック/Enterで判定を吸わない）
+ * ・クローゼット退出直後の誤再入室を防止
+ * ・ESCキーで謎解き画面を閉じられる
+ * ・クローゼット中に移動キーを押すと退出（退出先が壁なら出られない）
  */
 
 const canvas = document.getElementById("gameCanvas");
@@ -11,6 +17,7 @@ const ROWS = 14;
 
 const PLAYER_SPEED = 3.1;
 const MONSTER_SPEED = PLAYER_SPEED * 0.95; // プレイヤー1に対して0.95の速度
+const MESSAGE_AUTO_CLOSE_SEC = 3.0;
 
 const ITEMS = {
   memo_clock: {
@@ -195,6 +202,7 @@ const state = {
   player: { x: 9.5 * TILE, y: 7 * TILE, radius: 13, speed: PLAYER_SPEED, walkFrame: 0 },
   nearbyObj: null,
   hiding: false,
+  hidingExitCooldown: 0,
   inventory: [],
   flags: {
     gotMemo: false, safeSolved: false, gotSmallKey: false,
@@ -207,8 +215,7 @@ const state = {
   },
   elapsedSeconds: 0,
   keys: {},
-  touchDirs: { up: false, down: false, left: false, right: false },
-  checkpoint: null
+  touchDirs: { up: false, down: false, left: false, right: false }
 };
 
 const roomNameEl = document.getElementById("room-name");
@@ -228,6 +235,7 @@ const puzzleBodyEl = document.getElementById("puzzle-body");
 const puzzleFeedbackEl = document.getElementById("puzzle-feedback");
 
 let onMessageClose = null;
+let messageTimer = 0;
 
 function applyDeviceMode(mode) {
   state.deviceMode = mode;
@@ -236,19 +244,21 @@ function applyDeviceMode(mode) {
     controlsHintEl.textContent = "移動: 左パッド ｜ 調べる: 右の「漁る」";
   } else {
     mobileControlsEl.classList.add("hidden");
-    controlsHintEl.textContent = "移動: WASD / 矢印キー ｜ 調べる: Enter";
+    controlsHintEl.textContent = "移動: WASD / 矢印キー ｜ 調べる: Enter ｜ 閉じる: ESC";
   }
   updateInteractPrompt();
 }
 
-function showMessage(text, callback = null) {
+function showMessage(text, callback = null, duration = MESSAGE_AUTO_CLOSE_SEC) {
   msgTextEl.textContent = text;
   msgBoxEl.classList.remove("hidden");
   interactPromptEl.classList.add("hidden");
   onMessageClose = callback;
+  messageTimer = duration;
 }
 
 function closeMessage() {
+  messageTimer = 0;
   if (msgBoxEl.classList.contains("hidden")) return;
   msgBoxEl.classList.add("hidden");
   if (onMessageClose) {
@@ -256,15 +266,21 @@ function closeMessage() {
     onMessageClose = null;
     cb();
   }
+  updateInteractPrompt();
 }
 
-msgBoxEl.addEventListener("click", closeMessage);
+function closePuzzleModalIfOpen() {
+  if (!puzzleModalEl.classList.contains("hidden")) {
+    puzzleModalEl.classList.add("hidden");
+    puzzleFeedbackEl.textContent = "";
+    updateInteractPrompt();
+  }
+}
 
 function addItem(itemId) {
   if (!state.inventory.includes(itemId)) {
     state.inventory.push(itemId);
     renderInventory();
-    saveCheckpoint();
   }
 }
 
@@ -284,39 +300,12 @@ function renderInventory() {
   });
 }
 
-function saveCheckpoint() {
-  state.checkpoint = JSON.stringify({
-    currentRoom: state.currentRoom,
-    playerX: state.player.x,
-    playerY: state.player.y,
-    inventory: [...state.inventory],
-    flags: { ...state.flags },
-    elapsedSeconds: state.elapsedSeconds
-  });
-}
-
-function loadCheckpoint() {
-  if (!state.checkpoint) return resetFullGame();
-  const cp = JSON.parse(state.checkpoint);
-  state.currentRoom = cp.currentRoom;
-  state.player.x = cp.playerX;
-  state.player.y = cp.playerY;
-  state.inventory = cp.inventory;
-  state.flags = cp.flags;
-  state.elapsedSeconds = cp.elapsedSeconds;
-  state.hiding = false;
-  state.monster.active = false;
-  state.monster.speed = MONSTER_SPEED;
-  state.monster.spawnCooldown = 8;
-  chaseWarningEl.classList.add("hidden");
-  renderInventory();
-  roomNameEl.textContent = ROOMS[state.currentRoom].name;
-}
-
 function resetFullGame() {
   state.currentRoom = "hall";
   state.player = { x: 9.5 * TILE, y: 7 * TILE, radius: 13, speed: PLAYER_SPEED, walkFrame: 0 };
+  state.nearbyObj = null;
   state.hiding = false;
+  state.hidingExitCooldown = 0;
   state.inventory = [];
   state.flags = {
     gotMemo: false, safeSolved: false, gotSmallKey: false,
@@ -328,10 +317,24 @@ function resetFullGame() {
     speed: MONSTER_SPEED, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 6
   };
   state.elapsedSeconds = 0;
+  state.keys = {};
+  state.touchDirs = { up: false, down: false, left: false, right: false };
+  onMessageClose = null;
+  messageTimer = 0;
+  msgBoxEl.classList.add("hidden");
+  puzzleModalEl.classList.add("hidden");
   chaseWarningEl.classList.add("hidden");
+  interactPromptEl.classList.add("hidden");
   renderInventory();
   roomNameEl.textContent = ROOMS.hall.name;
-  saveCheckpoint();
+}
+
+function isNearObject(obj) {
+  const cx = (obj.x + obj.w / 2) * TILE;
+  const cy = (obj.y + obj.h / 2) * TILE;
+  const dist = Math.hypot(state.player.x - cx, state.player.y - cy);
+  const threshold = Math.max(obj.w, obj.h) * TILE * 0.5 + 36;
+  return dist <= threshold;
 }
 
 function findNearestInteractable() {
@@ -353,12 +356,14 @@ function findNearestInteractable() {
 
 function updateInteractPrompt() {
   if (state.screen !== "playing" || !msgBoxEl.classList.contains("hidden") || !puzzleModalEl.classList.contains("hidden")) {
+    state.nearbyObj = null;
     interactPromptEl.classList.add("hidden");
     return;
   }
   const keyLabel = state.deviceMode === "mobile" ? "「漁る」ボタン" : "Enter";
   if (state.hiding) {
-    interactPromptEl.textContent = `${keyLabel}でクローゼットから出る`;
+    state.nearbyObj = null;
+    interactPromptEl.textContent = `${keyLabel} または移動キーでクローゼットから出る`;
     interactPromptEl.classList.remove("hidden");
     return;
   }
@@ -371,21 +376,51 @@ function updateInteractPrompt() {
   }
 }
 
+function tryExitCloset(dx = 0, dy = 0) {
+  if (!state.hiding) return false;
+
+  const step = TILE * 0.9;
+  const candidates = (dx !== 0 || dy !== 0)
+    ? [{ x: state.player.x + dx * step, y: state.player.y + dy * step }]
+    : [
+        { x: state.player.x, y: state.player.y + step },
+        { x: state.player.x + step, y: state.player.y },
+        { x: state.player.x - step, y: state.player.y },
+        { x: state.player.x, y: state.player.y - step }
+      ];
+
+  const valid = candidates.find(pos => !collidesWall(state.currentRoom, pos.x, pos.y, state.player.radius));
+  if (!valid) {
+    if (state.hidingExitCooldown <= 0) {
+      state.hidingExitCooldown = 1.0;
+      showMessage("そちらは壁で塞がれていて出られない。");
+    }
+    return false;
+  }
+
+  state.player.x = valid.x;
+  state.player.y = valid.y;
+  state.hiding = false;
+  state.nearbyObj = null;
+  state.hidingExitCooldown = 0.25;
+  interactPromptEl.classList.add("hidden");
+  showMessage("クローゼットから外に出た。");
+  return true;
+}
+
 function triggerInteract() {
   if (state.screen !== "playing") return;
-  if (!msgBoxEl.classList.contains("hidden")) {
-    closeMessage();
-    return;
-  }
   if (!puzzleModalEl.classList.contains("hidden")) return;
 
   if (state.hiding) {
-    state.hiding = false;
-    showMessage("クローゼットから外に出た。");
+    tryExitCloset(0, 0);
     return;
   }
-  if (state.nearbyObj) {
-    handleObjectInteract(state.nearbyObj);
+
+  const target = findNearestInteractable();
+  state.nearbyObj = target;
+  if (target) {
+    handleObjectInteract(target);
   }
 }
 
@@ -398,6 +433,7 @@ function handleObjectInteract(obj) {
       state.currentRoom = obj.targetRoom;
       state.player.x = obj.targetX * TILE;
       state.player.y = obj.targetY * TILE;
+      state.nearbyObj = null;
       roomNameEl.textContent = ROOMS[state.currentRoom].name;
       break;
     case "door_locked_basement":
@@ -407,12 +443,15 @@ function handleObjectInteract(obj) {
         state.currentRoom = obj.targetRoom;
         state.player.x = obj.targetX * TILE;
         state.player.y = obj.targetY * TILE;
+        state.nearbyObj = null;
         roomNameEl.textContent = ROOMS[state.currentRoom].name;
       }
       break;
     case "door_exit":
       if (hasItem("master_key")) {
         state.screen = "clear";
+        messageTimer = 0;
+        msgBoxEl.classList.add("hidden");
         interactPromptEl.classList.add("hidden");
         document.getElementById("clear-time").textContent = `クリアタイム: ${formatTime(state.elapsedSeconds)}`;
         document.getElementById("clear-screen").classList.remove("hidden");
@@ -421,6 +460,7 @@ function handleObjectInteract(obj) {
       }
       break;
     case "closet":
+      if (!isNearObject(obj)) return;
       if (
         state.monster.active &&
         state.monster.room === state.currentRoom &&
@@ -430,6 +470,7 @@ function handleObjectInteract(obj) {
         return;
       }
       state.hiding = true;
+      state.nearbyObj = null;
       showMessage("クローゼットの中に身を潜めた……");
       break;
     case "item_memo":
@@ -491,11 +532,13 @@ function handleObjectInteract(obj) {
 }
 
 function triggerMonsterChase(forceRoom = null) {
+  closePuzzleModalIfOpen();
+
   if (state.monster.active) {
     state.monster.chaseTimer = Math.max(state.monster.chaseTimer, 24);
     return;
   }
-  // プレイヤーのいる部屋に隣接する部屋から出現させる
+
   const neighbors = ROOMS[state.currentRoom].objects
     .filter(o => o.targetRoom && !(o.type === "door_locked_basement" && !state.flags.basementUnlocked))
     .map(o => o.targetRoom);
@@ -542,9 +585,6 @@ function findDoorToRoom(fromRoom, targetRoom) {
   return room.objects.find(o => o.targetRoom === nextRoom) || null;
 }
 
-// ==========================================
-// 部屋内の障害物（壁）を迂回するBFSグリッド経路探索
-// ==========================================
 function getNextWaypointInRoom(roomKey, startX, startY, goalX, goalY) {
   const grid = ROOMS[roomKey].grid;
   const startCol = Math.max(1, Math.min(COLS - 2, Math.floor(startX / TILE)));
@@ -560,11 +600,9 @@ function getNextWaypointInRoom(roomKey, startX, startY, goalX, goalY) {
   const parent = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
   parent[startRow][startCol] = [-1, -1];
 
-  const dirs = [
-    [-1, 0], [1, 0], [0, -1], [0, 1]
-  ];
-
+  const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   let found = false;
+
   while (queue.length > 0) {
     const [r, c] = queue.shift();
     if (r === goalRow && c === goalCol) {
@@ -583,26 +621,18 @@ function getNextWaypointInRoom(roomKey, startX, startY, goalX, goalY) {
     }
   }
 
-  if (!found) {
-    return { x: goalX, y: goalY };
-  }
+  if (!found) return { x: goalX, y: goalY };
 
-  // ゴールからスタートの1歩目まで逆算
   let currR = goalRow;
   let currC = goalCol;
   while (true) {
     const p = parent[currR][currC];
-    if (!p || (p[0] === startRow && p[1] === startCol)) {
-      break;
-    }
+    if (!p || (p[0] === startRow && p[1] === startCol)) break;
     currR = p[0];
     currC = p[1];
   }
 
-  return {
-    x: (currC + 0.5) * TILE,
-    y: (currR + 0.5) * TILE
-  };
+  return { x: (currC + 0.5) * TILE, y: (currR + 0.5) * TILE };
 }
 
 function moveMonsterAlongPath(roomKey, goalX, goalY, speed) {
@@ -615,13 +645,8 @@ function moveMonsterAlongPath(roomKey, goalX, goalY, speed) {
   const vx = (dx / len) * speed;
   const vy = (dy / len) * speed;
 
-  // タイル中心を通る経路なので引っかかりにくい（半径11で余裕を持たせる）
-  if (!collidesWall(roomKey, state.monster.x + vx, state.monster.y, 11)) {
-    state.monster.x += vx;
-  }
-  if (!collidesWall(roomKey, state.monster.x, state.monster.y + vy, 11)) {
-    state.monster.y += vy;
-  }
+  if (!collidesWall(roomKey, state.monster.x + vx, state.monster.y, 11)) state.monster.x += vx;
+  if (!collidesWall(roomKey, state.monster.x, state.monster.y + vy, 11)) state.monster.y += vy;
 }
 
 function updateMonster(dt) {
@@ -653,18 +678,19 @@ function updateMonster(dt) {
       return;
     }
 
-    // 同じ部屋内でも壁・テーブルを迂回してプレイヤーを追跡
     moveMonsterAlongPath(state.monster.room, state.player.x, state.player.y, MONSTER_SPEED);
 
     if (Math.hypot(state.player.x - state.monster.x, state.player.y - state.monster.y) < 28) {
       state.screen = "gameover";
+      messageTimer = 0;
+      msgBoxEl.classList.add("hidden");
+      closePuzzleModalIfOpen();
       interactPromptEl.classList.add("hidden");
       document.getElementById("gameover-screen").classList.remove("hidden");
     }
   } else {
     const door = findDoorToRoom(state.monster.room, state.currentRoom);
     if (door) {
-      // ドアの前の通行可能な床タイルを目標にする
       const doorCenterX = (door.x + door.w / 2) * TILE;
       const doorCenterY = (door.y + door.h / 2) * TILE;
       const approachX = Math.max(1.5 * TILE, Math.min((COLS - 1.5) * TILE, doorCenterX));
@@ -717,12 +743,21 @@ function collidesWall(roomKey, px, py, radius) {
 }
 
 function updatePlayer() {
-  if (state.hiding || !msgBoxEl.classList.contains("hidden") || !puzzleModalEl.classList.contains("hidden")) return;
+  if (!puzzleModalEl.classList.contains("hidden")) return;
   let vx = 0, vy = 0;
   if (state.keys["w"] || state.keys["arrowup"] || state.touchDirs.up) vy -= 1;
   if (state.keys["s"] || state.keys["arrowdown"] || state.touchDirs.down) vy += 1;
   if (state.keys["a"] || state.keys["arrowleft"] || state.touchDirs.left) vx -= 1;
   if (state.keys["d"] || state.keys["arrowright"] || state.touchDirs.right) vx += 1;
+
+  if (state.hiding) {
+    if (vx || vy) {
+      const len = Math.hypot(vx, vy);
+      tryExitCloset(vx / len, vy / len);
+    }
+    return;
+  }
+
   if (vx || vy) {
     const len = Math.hypot(vx, vy);
     vx = (vx / len) * state.player.speed;
@@ -737,8 +772,7 @@ function updatePlayer() {
 
 /* 謎解きモーダル */
 document.getElementById("modal-close").addEventListener("click", () => {
-  puzzleModalEl.classList.add("hidden");
-  updateInteractPrompt();
+  closePuzzleModalIfOpen();
 });
 
 function openSafePuzzle() {
@@ -794,7 +828,6 @@ function openPianoPuzzle() {
       state.flags.pianoSolved = true;
       state.flags.basementUnlocked = true;
       puzzleModalEl.classList.add("hidden");
-      saveCheckpoint();
       showMessage("地下への鉄格子が開く音がした！");
     }
   }));
@@ -823,7 +856,6 @@ function openBooksPuzzle() {
       if (picked.join(",") === answer.join(",")) {
         state.flags.booksSolved = true;
         puzzleModalEl.classList.add("hidden");
-        saveCheckpoint();
         showMessage("仕掛け本棚が作動した！");
       } else {
         puzzleFeedbackEl.textContent = "順番が違うようだ。";
@@ -882,7 +914,6 @@ function openPanelPuzzle() {
         if (board.every(v => v === 1)) {
           state.flags.panelSolved = true;
           puzzleModalEl.classList.add("hidden");
-          saveCheckpoint();
           showMessage("祭壇の封印が解除された！");
         }
       });
@@ -993,6 +1024,18 @@ function gameLoop(now) {
   if (state.screen === "playing") {
     state.elapsedSeconds += dt;
     timerEl.textContent = formatTime(state.elapsedSeconds);
+
+    if (state.hidingExitCooldown > 0) {
+      state.hidingExitCooldown = Math.max(0, state.hidingExitCooldown - dt);
+    }
+
+    if (messageTimer > 0 && !msgBoxEl.classList.contains("hidden")) {
+      messageTimer -= dt;
+      if (messageTimer <= 0) {
+        closeMessage();
+      }
+    }
+
     updatePlayer();
     updateMonster(dt);
     updateInteractPrompt();
@@ -1003,6 +1046,13 @@ function gameLoop(now) {
 
 window.addEventListener("keydown", e => {
   const k = e.key.toLowerCase();
+  if (k === "escape") {
+    if (!puzzleModalEl.classList.contains("hidden")) {
+      e.preventDefault();
+      closePuzzleModalIfOpen();
+    }
+    return;
+  }
   state.keys[k] = true;
   if (k === "enter") {
     e.preventDefault();
@@ -1017,7 +1067,19 @@ document.querySelectorAll(".pad-btn").forEach(btn => {
     state.touchDirs[dir] = active;
     btn.classList.toggle("active", active);
   };
-  btn.addEventListener("pointerdown", e => { e.preventDefault(); setDir(true); });
+  btn.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    setDir(true);
+    if (state.screen === "playing" && state.hiding && puzzleModalEl.classList.contains("hidden")) {
+      const vec = {
+        up: [0, -1],
+        down: [0, 1],
+        left: [-1, 0],
+        right: [1, 0]
+      }[dir];
+      if (vec) tryExitCloset(vec[0], vec[1]);
+    }
+  });
   btn.addEventListener("pointerup", () => setDir(false));
   btn.addEventListener("pointercancel", () => setDir(false));
   btn.addEventListener("pointerleave", () => setDir(false));
@@ -1039,10 +1101,12 @@ function startWithMode(mode) {
 document.getElementById("start-pc-btn").addEventListener("click", () => startWithMode("pc"));
 document.getElementById("start-mobile-btn").addEventListener("click", () => startWithMode("mobile"));
 
+// 死んだら一からやり直し
 document.getElementById("retry-btn").addEventListener("click", () => {
-  loadCheckpoint();
+  resetFullGame();
   document.getElementById("gameover-screen").classList.add("hidden");
   state.screen = "playing";
+  showMessage("最初からやり直しだ……。\n館の奥に気配を感じる。");
 });
 
 document.getElementById("restart-btn").addEventListener("click", () => {

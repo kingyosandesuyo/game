@@ -1,387 +1,98 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>卓球ボール回転分析v7.1 - 外カメラ優先版</title>
-<style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:#0a0a0f;color:#e0e0e0;font-family:'Segoe UI',sans-serif;min-height:100vh}
-h1{text-align:center;padding:16px;color:#00d4ff;font-size:1.3rem;letter-spacing:2px;border-bottom:1px solid #1a2a3a}
-.main{display:flex;gap:12px;padding:12px;flex-wrap:wrap}
-.cam-wrap{position:relative;flex:1;min-width:320px}
-canvas{border-radius:8px;border:2px solid #1a3a5a;display:block;width:100%}
-#overlay{position:absolute;top:0;left:0;width:100%;height:100%;border-radius:8px;pointer-events:none}
-.panel{width:280px;display:flex;flex-direction:column;gap:10px}
-.card{background:#0e1a2a;border:1px solid #1a3a5a;border-radius:8px;padding:12px}
-.card h3{color:#00d4ff;font-size:0.8rem;letter-spacing:1px;margin-bottom:8px;text-transform:uppercase}
-.spin-display{text-align:center;padding:8px 0}
-.spin-value{font-size:2.2rem;font-weight:bold;color:#00ff88;line-height:1}
-.spin-unit{font-size:0.75rem;color:#888;margin-top:2px}
-.arrow-canvas{display:block;margin:0 auto;border-radius:50%;background:#0a1520;border:1px solid #1a3a5a}
-.stat-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #111}
-.stat-row:last-child{border-bottom:none}
-.stat-label{color:#888;font-size:0.78rem}
-.stat-value{color:#00d4ff;font-size:0.85rem;font-weight:bold}
-.ctrl{display:flex;flex-direction:column;gap:6px}
-button{padding:8px 12px;border:none;border-radius:6px;cursor:pointer;font-size:0.82rem;font-weight:bold;transition:all .2s}
-.btn-primary{background:linear-gradient(135deg,#0066cc,#0044aa);color:#fff}
-.btn-primary:hover{background:linear-gradient(135deg,#0088ff,#0066cc)}
-.btn-success{background:linear-gradient(135deg,#006633,#004422);color:#00ff88}
-.btn-success:hover{background:linear-gradient(135deg,#00aa55,#006633)}
-.btn-warn{background:linear-gradient(135deg,#663300,#442200);color:#ffaa00}
-.btn-warn:hover{background:linear-gradient(135deg,#aa5500,#663300)}
-.btn-row{display:flex;gap:6px}
-.btn-row button{flex:1}
-label{font-size:0.78rem;color:#aaa}
-input[type=range]{width:100%;accent-color:#00d4ff;height:4px}
-.slider-group{display:flex;flex-direction:column;gap:8px}
-.slider-row{display:flex;flex-direction:column;gap:2px}
-.slider-header{display:flex;justify-content:space-between}
-.status{font-size:0.75rem;padding:4px 8px;border-radius:4px;text-align:center}
-.status.ok{background:#003322;color:#00ff88}
-.status.warn{background:#332200;color:#ffaa00}
-.status.off{background:#1a1a1a;color:#666}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>蒼の館からの脱出</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>🏓 卓球ボール 回転・速度分析 v7.1</h1>
-<div class="main">
-  <div class="cam-wrap">
-    <canvas id="cam"></canvas>
-    <canvas id="overlay"></canvas>
+  <div id="game-wrapper">
+    <!-- ゲームメインキャンバス -->
+    <canvas id="gameCanvas" width="800" height="560"></canvas>
+
+    <!-- 上部ステータスHUD -->
+    <div id="hud-top">
+      <div id="room-name">玄関ホール</div>
+      <div id="timer">00:00</div>
+      <div id="chase-warning" class="hidden">⚠️ 蒼い影が接近中！クローゼットに隠れろ！</div>
+    </div>
+
+    <!-- 至近距離アクション表示 -->
+    <div id="interact-prompt" class="hidden">Enterで漁る</div>
+
+    <!-- 下部インベントリ＆操作ガイド -->
+    <div id="hud-bottom">
+      <div id="inventory">
+        <span class="inv-label">所持品:</span>
+        <div id="inv-slots"></div>
+      </div>
+      <div id="controls-hint">移動: WASD / 矢印キー ｜ 調べる: Enter</div>
+    </div>
+
+    <!-- スマホ用バーチャルコントローラ（スマホモード時のみ表示） -->
+    <div id="mobile-controls" class="hidden" aria-label="スマホ操作パッド">
+      <div class="dpad">
+        <button class="pad-btn up" data-dir="up" aria-label="上">▲</button>
+        <button class="pad-btn left" data-dir="left" aria-label="左">◀</button>
+        <button class="pad-btn right" data-dir="right" aria-label="右">▶</button>
+        <button class="pad-btn down" data-dir="down" aria-label="下">▼</button>
+      </div>
+      <button id="mobile-action-btn" class="action-btn" type="button">漁る</button>
+    </div>
+
+    <!-- メッセージウィンドウ -->
+    <div id="message-box" class="hidden">
+      <p id="message-text"></p>
+      <span class="msg-next">▼ Enter / タップで閉じる</span>
+    </div>
+
+    <!-- 謎解きモーダル -->
+    <div id="puzzle-modal" class="hidden">
+      <div class="modal-content">
+        <button id="modal-close" title="閉じる">×</button>
+        <h2 id="puzzle-title"></h2>
+        <p id="puzzle-desc"></p>
+        <div id="puzzle-body"></div>
+        <p id="puzzle-feedback"></p>
+      </div>
+    </div>
+
+    <!-- タイトル画面（機種選択） -->
+    <div id="title-screen" class="overlay">
+      <h1>蒼の館からの脱出</h1>
+      <p class="subtitle">〜2Dホラー謎解き脱出ゲーム〜</p>
+      <div class="device-select">
+        <p class="device-label">プレイする環境を選択してください</p>
+        <div class="device-buttons">
+          <button id="start-pc-btn" class="primary-btn" type="button">PCでプレイ</button>
+          <button id="start-mobile-btn" class="secondary-btn" type="button">スマホでプレイ</button>
+        </div>
+      </div>
+      <div class="rule-box">
+        <p><strong>【操作方法】</strong></p>
+        <p>・移動：WASD / 矢印キー（スマホは画面十字キー）</p>
+        <p>・調べる / 扉移動 / 謎解き：近づいて Enter（スマホは「漁る」ボタン）</p>
+        <p>・追跡回避：追われたら部屋を移動し、クローゼットに隠れる</p>
+      </div>
+    </div>
+
+    <!-- ゲームオーバー画面 -->
+    <div id="gameover-screen" class="overlay hidden">
+      <h1 class="danger-text">捕まってしまった……</h1>
+      <p>蒼い影に追いつかれ、意識が闇に飲まれた。</p>
+      <button id="retry-btn" class="primary-btn">直前のチェックポイントから再開</button>
+    </div>
+
+    <!-- クリア画面 -->
+    <div id="clear-screen" class="overlay hidden">
+      <h1 class="clear-text">脱出成功！</h1>
+      <p>あなたは恐ろしい蒼の館から生還した。</p>
+      <p id="clear-time"></p>
+      <button id="restart-btn" class="primary-btn">最初からもう一度遊ぶ</button>
+    </div>
   </div>
-  <div class="panel">
-    <div class="card">
-      <h3>🔄 3D回転軸シミュレーター</h3>
-      <div style="text-align:center">
-        <canvas id="arrowCanvas" class="arrow-canvas" width="160" height="160"></canvas>
-        <div class="spin-display">
-          <div class="spin-value" id="spinVal">0</div>
-          <div class="spin-unit">rps（回転/秒）</div>
-        </div>
-      </div>
-    </div>
-    <div class="card">
-      <h3>📊 計測データ</h3>
-      <div class="stat-row"><span class="stat-label">速度</span><span class="stat-value" id="speedVal">-- km/h</span></div>
-      <div class="stat-row"><span class="stat-label">回転数</span><span class="stat-value" id="rpmVal">-- rpm</span></div>
-      <div class="stat-row"><span class="stat-label">角度</span><span class="stat-value" id="angleVal">--°</span></div>
-      <div class="stat-row"><span class="stat-label">検出状態</span><span class="stat-value" id="detectState">未検出</span></div>
-    </div>
-    <div class="card ctrl">
-      <h3>⚙️ コントロール</h3>
-      <div class="btn-row">
-        <button class="btn-primary" id="btnCam">📷 カメラ開始</button>
-        <button class="btn-success" id="btnBg">🎯 背景登録</button>
-      </div>
-      <div class="btn-row">
-        <button class="btn-warn" id="btnDebug">🔍 デバッグOFF</button>
-        <button class="btn-warn" id="btnCalib">🎨 キャリブレーション</button>
-      </div>
-      <div id="statusBar" class="status off">カメラ停止中</div>
-    </div>
-    <div class="card">
-      <h3>🎚️ 検出パラメータ</h3>
-      <div class="slider-group">
-        <div class="slider-row">
-          <div class="slider-header"><label>明度下限</label><span id="vMinLbl" style="color:#00d4ff;font-size:0.78rem">160</span></div>
-          <input type="range" id="vMin" min="80" max="255" value="160">
-        </div>
-        <div class="slider-row">
-          <div class="slider-header"><label>彩度上限</label><span id="sMaxLbl" style="color:#00d4ff;font-size:0.78rem">80</span></div>
-          <input type="range" id="sMax" min="20" max="200" value="80">
-        </div>
-        <div class="slider-row">
-          <div class="slider-header"><label>差分閾値</label><span id="diffLbl" style="color:#00d4ff;font-size:0.78rem">15</span></div>
-          <input type="range" id="diffThresh" min="3" max="60" value="15">
-        </div>
-        <div class="slider-row">
-          <div class="slider-header"><label>最小半径 (px)</label><span id="minRLbl" style="color:#00d4ff;font-size:0.78rem">8</span></div>
-          <input type="range" id="minR" min="3" max="40" value="8">
-        </div>
-        <div class="slider-row">
-          <div class="slider-header"><label>最大半径 (px)</label><span id="maxRLbl" style="color:#00d4ff;font-size:0.78rem">60</span></div>
-          <input type="range" id="maxR" min="20" max="150" value="60">
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
 
-<script>
-const camCv=document.getElementById('cam'),overCv=document.getElementById('overlay');
-const arrowCv=document.getElementById('arrowCanvas');
-const ctx=camCv.getContext('2d'),octx=overCv.getContext('2d'),actx=arrowCv.getContext('2d');
-let stream=null,bgData=null,debugMode=false,calibMode=false;
-let ballX=0,ballY=0,prevX=0,prevY=0,ballR=20,detected=false;
-let kfX=null,kfY=null,spinHistory=[],velHistory=[];
-let optPoints=[],prevGray=null,W=640,H=480;
-let spinAngle=0,spinSpeed=0,spinDir='none';
-
-['vMin','sMax','diffThresh','minR','maxR'].forEach(id=>{
-  const el=document.getElementById(id),lbl=document.getElementById(id+'Lbl');
-  el.addEventListener('input',()=>lbl.textContent=el.value);
-});
-
-function KF1D(x){return{x,v:0,P:[[1,0],[0,1]],update(z){const F=[[1,1],[0,1]],Q=[[0.1,0],[0,0.1]],H=[1,0],R=5;
-const px=F[0][0]*this.x+F[0][1]*this.v,pv=F[1][0]*this.x+F[1][1]*this.v;
-const P00=this.P[0][0]+this.P[0][1]+this.P[1][0]+this.P[1][1]+Q[0][0];
-const P01=this.P[0][1]+this.P[1][1]+Q[0][1],P10=this.P[1][0]+this.P[1][1]+Q[1][0],P11=this.P[1][1]+Q[1][1];
-const S=P00+R,K0=P00/S,K1=P10/S,inn=z-px;
-this.x=px+K0*inn;this.v=pv+K1*inn;
-this.P=[[P00*(1-K0),P01*(1-K0)],[P10-K1*P00,P11-K1*P01]];return this.x;}}}
-
-function rgbToHsv(r,g,b){r/=255;g/=255;b/=255;
-const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
-let h=0,s=mx===0?0:d/mx,v=mx;
-if(d>0){if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h=h*60;if(h<0)h+=360;}
-return[h,s*255,v*255];}
-
-function getGray(data,w,h){const g=new Float32Array(w*h);
-for(let i=0;i<w*h;i++){const o=i*4;g[i]=(data[o]*0.299+data[o+1]*0.587+data[o+2]*0.114);}return g;}
-
-function detectBall(data,bg,w,h){
-  const vMin=+document.getElementById('vMin').value;
-  const sMax=+document.getElementById('sMax').value;
-  const diff=+document.getElementById('diffThresh').value;
-  const minR=+document.getElementById('minR').value;
-  const maxR=+document.getElementById('maxR').value;
-  const mask=new Uint8Array(w*h);
-  for(let i=0;i<w*h;i++){
-    const o=i*4,r=data[o],g=data[o+1],b=data[o+2];
-    const[,ss,vv]=rgbToHsv(r,g,b);
-    const isWhite=vv>vMin&&ss<sMax;
-    let isMoved=false;
-    if(bg){const dr=data[o]-bg[o],dg=data[o+1]-bg[o+1],db=data[o+2]-bg[o+2];
-      isMoved=Math.sqrt(dr*dr+dg*dg+db*db)>diff;}
-    mask[i]=(isWhite&&(bg?isMoved:true))?1:0;}
-  
-  const visited=new Uint8Array(w*h);const blobs=[];
-  for(let i=0;i<w*h;i++){
-    if(!mask[i]||visited[i])continue;
-    const queue=[i];visited[i]=1;let pixels=[i];
-    while(queue.length){const p=queue.shift(),px=p%w,py=Math.floor(p/w);
-      [[0,1],[0,-1],[1,0],[-1,0]].forEach(([dx,dy])=>{const nx=px+dx,ny=py+dy;
-        if(nx<0||nx>=w||ny<0||ny>=h)return;const ni=ny*w+nx;
-        if(mask[ni]&&!visited[ni]){visited[ni]=1;queue.push(ni);pixels.push(ni);}});}
-    if(pixels.length>20){
-      let sx=0,sy=0;pixels.forEach(p=>{sx+=p%w;sy+=Math.floor(p/w);});
-      const cx=sx/pixels.length,cy=sy/pixels.length;
-      const r=Math.sqrt(pixels.length/Math.PI);
-      if(r>=minR&&r<=maxR)blobs.push({cx,cy,r,cnt:pixels.length});}}
-  if(!blobs.length)return null;
-  blobs.sort((a,b)=>b.cnt-a.cnt);
-  return blobs[0];}
-
-function calcOpticalFlow(gray1,gray2,pts,w,h){
-  const results=[];const WIN=8;
-  pts.forEach(([px,py])=>{
-    if(px<(WIN+1)||px>=w-(WIN+1)||py<(WIN+1)||py>=h-(WIN+1)){results.push([0,0]);return;}
-    let Ixx=0,Iyy=0,Ixy=0,Ixt=0,Iyt=0;
-    for(let dy=-WIN;dy<=WIN;dy++)for(let dx=-WIN;dx<=WIN;dx++){
-      const i=(py+dy)*w+(px+dx);
-      const Ix=((gray1[i+1]||0)-(gray1[i-1]||0))/2;
-      const Iy=((gray1[i+w]||0)-(gray1[i-w]||0))/2;
-      const It=(gray2[i]||0)-(gray1[i]||0);
-      Ixx+=Ix*Ix;Iyy+=Iy*Iy;Ixy+=Ix*Iy;Ixt+=Ix*It;Iyt+=Iy*It;}
-    const det=Ixx*Iyy-Ixy*Ixy;if(Math.abs(det)<1e-6){results.push([0,0]);return;}
-    results.push([-(Iyy*Ixt-Ixy*Iyt)/det,-(Ixx*Iyt-Ixy*Ixt)/det]);});
-  return results;}
-
-function genPoints(cx,cy,r){
-  const pts=[];const rings=3,perRing=12;
-  for(let ring=1;ring<=rings;ring++){
-    const rr=r*(ring/rings)*0.85;
-    for(let j=0;j<perRing;j++){
-      pts.push([Math.round(cx+rr*Math.cos(j*2*Math.PI/perRing)),Math.round(cy+rr*Math.sin(j*2*Math.PI/perRing))]);}}
-  return pts;}
-
-function calcSpin(flows,pts,cx,cy){
-  let curl=0,cnt=0;
-  flows.forEach(([vx,vy],i)=>{
-    const[px,py]=pts[i];const dx=px-cx,dy=py-cy;const len=Math.sqrt(dx*dx+dy*dy);if(len<3)return;
-    curl+=vx*(-dy/len)+vy*(dx/len);cnt++;});
-  return cnt>0?curl/cnt:0;}
-
-function drawStaticCrossArrows(ctx, cx, cy, r) {
-  ctx.strokeStyle = '#3a4a5a'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-  const size = r * 0.6; const head = 8;
-  [[0,-1],[0,1],[-1,0],[1,0]].forEach(([dx,dy])=>{
-    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx+dx*size, cy+dy*size);
-    if(dx===0){ctx.moveTo(cx-head, cy+dy*(size-head)); ctx.lineTo(cx, cy+dy*size); ctx.lineTo(cx+head, cy+dy*(size-head));}
-    else{ctx.moveTo(cx+dx*(size-head), cy-head); ctx.lineTo(cx+dx*size, cy); ctx.lineTo(cx+dx*(size-head), cy+head);}
-    ctx.stroke();
-  });
-}
-
-function draw3DSpinAxis(rps, dir) {
-  actx.clearRect(0,0,160,160);
-  const cx=80, cy=80, r=55;
-  actx.beginPath(); actx.arc(cx, cy, r, 0, Math.PI*2);
-  actx.fillStyle='#081018'; actx.fill();
-  actx.strokeStyle='#1a2a3a'; actx.lineWidth=1.5; actx.stroke();
-
-  if(dir==='none'||Math.abs(rps)<0.5){
-    drawStaticCrossArrows(actx, cx, cy, r);
-    return;
-  }
-
-  let axisAngle = 0; let color = '#00ff88';
-  if(dir==='topspin') { axisAngle = 0; color = '#00ff88'; }
-  else if(dir==='backspin') { axisAngle = 0; color = '#6699ff'; }
-  else if(dir==='sidespin_right') { axisAngle = Math.PI/2; color = '#ffaa00'; }
-  else if(dir==='sidespin_left') { axisAngle = Math.PI/2; color = '#ff5599'; }
-
-  const speed = Math.abs(rps) * 0.12;
-  if(dir==='topspin'||dir==='sidespin_right') spinAngle += speed;
-  else spinAngle -= speed;
-
-  actx.save(); actx.translate(cx, cy); actx.rotate(axisAngle);
-  actx.strokeStyle = 'rgba(255,255,255,0.15)'; actx.lineWidth = 1; actx.setLineDash([4, 4]);
-  actx.beginPath(); actx.moveTo(0, -r*1.2); actx.lineTo(0, r*1.2); actx.stroke(); actx.setLineDash([]);
-  actx.fillStyle = color; actx.beginPath(); actx.arc(0, -r*1.1, 3, 0, Math.PI*2); actx.arc(0, r*1.1, 3, 0, Math.PI*2); actx.fill();
-
-  const rx = r * 0.85; const ry = r * 0.35;
-  actx.strokeStyle = color; actx.globalAlpha = 0.25; actx.lineWidth = 2;
-  actx.beginPath(); actx.ellipse(0, 0, rx, ry, 0, Math.PI, 0, false); actx.stroke();
-
-  actx.globalAlpha = 0.9; actx.lineWidth = 4;
-  const numArrows = 2;
-  for(let i=0; i<numArrows; i++) {
-    const startA = (spinAngle + i * Math.PI) % (Math.PI * 2); const endA = startA + Math.PI * 0.5;
-    actx.beginPath(); actx.ellipse(0, 0, rx, ry, 0, startA, endA, false); actx.stroke();
-    const hx = rx * Math.cos(endA); const hy = ry * Math.sin(endA);
-    const tx = -rx * Math.sin(endA); const ty = ry * Math.cos(endA); const tlen = Math.sqrt(tx*tx + ty*ty);
-    if(tlen > 0) {
-      const nx = tx / tlen, ny = ty / tlen;
-      actx.save(); actx.translate(hx, hy); actx.rotate(Math.atan2(ny, nx));
-      actx.beginPath(); actx.moveTo(8, 0); actx.lineTo(-4, -5); actx.lineTo(-4, 5); actx.closePath();
-      actx.fillStyle = color; actx.fill(); actx.restore();
-    }
-  }
-  actx.restore();
-
-  actx.font='bold 14px sans-serif'; actx.textAlign='center'; actx.textBaseline='middle';
-  actx.fillStyle='#fff'; actx.fillText(Math.abs(rps).toFixed(1)+' rps', cx, cy);
-}
-
-function classifySpin(curl,flows,pts,cx,cy){
-  let hSum=0,vSum=0,cnt=0;
-  flows.forEach(([vx,vy],i)=>{
-    const[px,py]=pts[i];const dx=px-cx,dy=py-cy;const len=Math.sqrt(dx*dx+dy*dy);if(len<5)return;
-    if(Math.abs(dx)<len*0.5){vSum+=(dy>0?1:-1)*vy;cnt++;}
-    if(Math.abs(dy)<len*0.5){hSum+=(dx>0?1:-1)*vx;}});
-  if(Math.abs(curl)<0.3)return'none';
-  if(Math.abs(hSum)>Math.abs(vSum)*1.5){return curl>0?'sidespin_right':'sidespin_left';}
-  return curl>0?'topspin':'backspin';}
-
-let animId=null;
-async function startCamera(){
-  try{
-    // ★ 変更箇所: facingModeを"environment"（外カメラ）に強制指定
-    stream=await navigator.mediaDevices.getUserMedia({
-      video:{
-        width:{ideal:640},
-        height:{ideal:480},
-        frameRate:{ideal:60},
-        facingMode:{exact:"environment"} // 外側のカメラを必須にする設定
-      }
-    });
-    
-    const vid=document.createElement('video');vid.srcObject=stream;await vid.play();
-    W=vid.videoWidth||640;H=vid.videoHeight||480;
-    camCv.width=W;camCv.height=H;overCv.width=W;overCv.height=H;
-    document.getElementById('statusBar').className='status ok';
-    document.getElementById('statusBar').textContent='外カメラ動作中';
-    kfX=KF1D(W/2);kfY=KF1D(H/2);let lostCount=0;
-  
-  function loop(){
-    ctx.drawImage(vid,0,0,W,H);
-    const frame=ctx.getImageData(0,0,W,H);const gray=getGray(frame.data,W,H);const ball=detectBall(frame.data,bgData,W,H);
-    octx.clearRect(0,0,W,H);
-    if(ball){
-      lostCount=0;const oldX = ballX, oldY = ballY;
-      ballX=kfX.update(ball.cx);ballY=kfY.update(ball.cy);ballR=ball.r;
-      const pts=genPoints(ballX,ballY,ballR);let flows=[];
-      if(prevGray)flows=calcOpticalFlow(prevGray,gray,pts,W,H);
-      optPoints=pts;let curlVal=0,dir='none';
-      if(flows.length>5){curlVal=calcSpin(flows,pts,ballX,ballY);dir=classifySpin(curlVal,flows,pts,ballX,ballY);}
-      spinSpeed=Math.abs(curlVal)*8;spinHistory.push(spinSpeed);if(spinHistory.length>15)spinHistory.shift();
-      const avgSpin=spinHistory.reduce((a,b)=>a+b,0)/spinHistory.length;
-      
-      const spd=(detected)?Math.sqrt((ballX-oldX)**2+(ballY-oldY)**2)*0.06*3.6:0;
-      velHistory.push(spd);if(velHistory.length>10)velHistory.shift();
-      detected=true;
-
-      octx.beginPath();octx.arc(ballX,ballY,ballR,0,Math.PI*2);octx.strokeStyle='#00ff88';octx.lineWidth=3;octx.stroke();
-      if(detected && (ballX!==oldX || ballY!==oldY)){
-        const vx=(ballX-oldX)*3,vy=(ballY-oldY)*3;octx.beginPath();octx.moveTo(ballX,ballY);octx.lineTo(ballX+vx,ballY+vy);
-        octx.strokeStyle='#00d4ff';octx.lineWidth=2;octx.stroke();}
-
-      document.getElementById('spinVal').textContent=avgSpin.toFixed(1);
-      document.getElementById('rpmVal').textContent=(avgSpin*60).toFixed(0)+' rpm';
-      document.getElementById('speedVal').textContent=(velHistory.reduce((a,b)=>a+b,0)/velHistory.length).toFixed(1)+' km/h';
-      document.getElementById('angleVal').textContent=(Math.atan2(ballY-oldY,ballX-oldX)*180/Math.PI).toFixed(1)+'°';
-      document.getElementById('detectState').textContent='✅ 検出中';document.getElementById('detectState').style.color='#00ff88';
-      draw3DSpinAxis(avgSpin,dir);
-    } else {
-      lostCount++;
-      if(lostCount>20){detected=false;document.getElementById('detectState').textContent='未検出';document.getElementById('detectState').style.color='#ff4444';
-        spinHistory=[];velHistory=[];draw3DSpinAxis(0,'none');}
-    }
-    prevGray=gray;animId=requestAnimationFrame(loop);}
-  loop();
-  }catch(e){
-    // exact指定でエラーが出た場合は汎用的な指定にフォールバック（PCなどの対策）
-    if(e.name === "OverconstrainedError" || e.name === "NotFoundError"){
-      fallbackCamera();
-    }else{
-      alert('カメラエラー: '+e.message);
-    }
-  }}
-
-// フォールバック（外カメラが強制指定できない場合の標準起動）
-async function fallbackCamera(){
-  try {
-    stream=await navigator.mediaDevices.getUserMedia({
-      video:{ width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:60}, facingMode:"environment" }
-    });
-    const vid=document.createElement('video');vid.srcObject=stream;await vid.play();
-    W=vid.videoWidth||640;H=vid.videoHeight||480;
-    camCv.width=W;camCv.height=H;overCv.width=W;overCv.height=H;
-    document.getElementById('statusBar').className='status ok';
-    document.getElementById('statusBar').textContent='カメラ動作中(標準)';
-    kfX=KF1D(W/2);kfY=KF1D(H/2);
-    // 内部ループは省略（通常のループに引き継ぎ）
-    startCamera(); 
-  } catch(err) { alert('カメラフォールバックエラー: '+err.message); }
-}
-
-document.getElementById('btnCam').addEventListener('click',function(){
-  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;cancelAnimationFrame(animId);
-    this.textContent='📷 カメラ開始';document.getElementById('statusBar').className='status off';document.getElementById('statusBar').textContent='カメラ停止中';}
-  else{this.textContent='⏹ 停止';startCamera();}});
-
-document.getElementById('btnBg').addEventListener('click',()=>{
-  bgData=new Uint8Array(ctx.getImageData(0,0,W,H).data);document.getElementById('statusBar').textContent='✅ 背景登録済み';});
-
-document.getElementById('btnDebug').addEventListener('click',function(){debugMode=!debugMode;this.textContent=debugMode?'🔍 デバッグON':'🔍 デバッグOFF';});
-
-document.getElementById('btnCalib').addEventListener('click',()=>{
-  calibMode=true;document.getElementById('statusBar').textContent='ボールをクリックしてください';
-  overCv.style.cursor='crosshair';overCv.style.pointerEvents='auto';});
-
-overCv.addEventListener('click',e=>{
-  if(!calibMode)return;const rect=overCv.getBoundingClientRect();const sx=W/rect.width,sy=H/rect.height;
-  const px=Math.round((e.clientX-rect.left)*sx),py=Math.round((e.clientY-rect.top)*sy);
-  if(px<0||px>=W||py<0||py>=H){calibMode=false;return;}
-  const frame=ctx.getImageData(0,0,W,H);const o=(py*W+px)*4;const[,ss,vv]=rgbToHsv(frame.data[o],frame.data[o+1],frame.data[o+2]);
-  document.getElementById('vMin').value=Math.max(80,vv-30);document.getElementById('sMax').value=Math.min(200,ss+40);
-  document.getElementById('vMinLbl').textContent=document.getElementById('vMin').value;document.getElementById('sMaxLbl').textContent=document.getElementById('sMax').value;
-  calibMode=false;overCv.style.cursor='default';overCv.style.pointerEvents='none';document.getElementById('statusBar').textContent='✅ キャリブレーション完了';});
-
-setInterval(()=>{if(!detected)draw3DSpinAxis(0,'none');},100);
-</script>
+  <script src="script.js"></script>
 </body>
 </html>

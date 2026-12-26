@@ -1,5 +1,5 @@
 /**
- * 蒼の館からの脱出 - メインゲームロジック（音声なし・Enter調査・PC/スマホ切替・配電盤リセット対応）
+ * 蒼の館からの脱出 - メインゲームロジック（障害物迂回BFS経路探索AI実装版）
  */
 
 const canvas = document.getElementById("gameCanvas");
@@ -8,6 +8,9 @@ const ctx = canvas.getContext("2d");
 const TILE = 40;
 const COLS = 20;
 const ROWS = 14;
+
+const PLAYER_SPEED = 3.1;
+const MONSTER_SPEED = PLAYER_SPEED * 0.95; // プレイヤー1に対して0.95の速度
 
 const ITEMS = {
   memo_clock: {
@@ -187,9 +190,9 @@ const ROOMS = {
 
 const state = {
   screen: "title",
-  deviceMode: "pc", // "pc" | "mobile"
+  deviceMode: "pc",
   currentRoom: "hall",
-  player: { x: 9.5 * TILE, y: 7 * TILE, radius: 13, speed: 3.1, walkFrame: 0 },
+  player: { x: 9.5 * TILE, y: 7 * TILE, radius: 13, speed: PLAYER_SPEED, walkFrame: 0 },
   nearbyObj: null,
   hiding: false,
   inventory: [],
@@ -199,8 +202,8 @@ const state = {
     booksSolved: false, panelSolved: false, basementUnlocked: false
   },
   monster: {
-    active: false, room: "dining", x: 10 * TILE, y: 10 * TILE,
-    speed: 2.35, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 20
+    active: false, room: "study", x: 10 * TILE, y: 6.5 * TILE,
+    speed: MONSTER_SPEED, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 6
   },
   elapsedSeconds: 0,
   keys: {},
@@ -303,7 +306,8 @@ function loadCheckpoint() {
   state.elapsedSeconds = cp.elapsedSeconds;
   state.hiding = false;
   state.monster.active = false;
-  state.monster.spawnCooldown = 14;
+  state.monster.speed = MONSTER_SPEED;
+  state.monster.spawnCooldown = 8;
   chaseWarningEl.classList.add("hidden");
   renderInventory();
   roomNameEl.textContent = ROOMS[state.currentRoom].name;
@@ -311,7 +315,7 @@ function loadCheckpoint() {
 
 function resetFullGame() {
   state.currentRoom = "hall";
-  state.player = { x: 9.5 * TILE, y: 7 * TILE, radius: 13, speed: 3.1, walkFrame: 0 };
+  state.player = { x: 9.5 * TILE, y: 7 * TILE, radius: 13, speed: PLAYER_SPEED, walkFrame: 0 };
   state.hiding = false;
   state.inventory = [];
   state.flags = {
@@ -320,8 +324,8 @@ function resetFullGame() {
     booksSolved: false, panelSolved: false, basementUnlocked: false
   };
   state.monster = {
-    active: false, room: "dining", x: 10 * TILE, y: 10 * TILE,
-    speed: 2.35, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 20
+    active: false, room: "study", x: 10 * TILE, y: 6.5 * TILE,
+    speed: MONSTER_SPEED, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 6
   };
   state.elapsedSeconds = 0;
   chaseWarningEl.classList.add("hidden");
@@ -432,7 +436,7 @@ function handleObjectInteract(obj) {
       if (!state.flags.gotMemo) {
         state.flags.gotMemo = true;
         addItem("memo_clock");
-        showMessage("机の引き出しから「古びた日記の切れ端」を見つけた！");
+        showMessage("机の引き出しから「古びた日記の切れ端」を見つけた！", () => triggerMonsterChase("hall"));
       } else showMessage("引き出しはもう空っぽだ。");
       break;
     case "item_small_key":
@@ -488,24 +492,136 @@ function handleObjectInteract(obj) {
 
 function triggerMonsterChase(forceRoom = null) {
   if (state.monster.active) {
-    state.monster.chaseTimer = Math.max(state.monster.chaseTimer, 18);
+    state.monster.chaseTimer = Math.max(state.monster.chaseTimer, 24);
     return;
   }
-  const rooms = Object.keys(ROOMS);
-  const others = rooms.filter(r => r !== state.currentRoom);
+  // プレイヤーのいる部屋に隣接する部屋から出現させる
+  const neighbors = ROOMS[state.currentRoom].objects
+    .filter(o => o.targetRoom && !(o.type === "door_locked_basement" && !state.flags.basementUnlocked))
+    .map(o => o.targetRoom);
+
+  const spawnRoom = forceRoom && forceRoom !== state.currentRoom
+    ? forceRoom
+    : neighbors[Math.floor(Math.random() * neighbors.length)] || "study";
+
   state.monster.active = true;
-  state.monster.room = forceRoom || others[Math.floor(Math.random() * others.length)];
+  state.monster.room = spawnRoom;
   state.monster.x = 10 * TILE;
-  state.monster.y = 7 * TILE;
-  state.monster.chaseTimer = 20;
-  state.monster.doorCooldown = 1.5;
-  chaseWarningEl.classList.remove("hidden");
+  state.monster.y = 6.5 * TILE;
+  state.monster.speed = MONSTER_SPEED;
+  state.monster.chaseTimer = 24;
+  state.monster.doorCooldown = 0.4;
+  updateChaseWarning();
 }
 
 function stopMonsterChase() {
   state.monster.active = false;
-  state.monster.spawnCooldown = 25 + Math.random() * 15;
+  state.monster.spawnCooldown = 16 + Math.random() * 8;
   chaseWarningEl.classList.add("hidden");
+}
+
+function updateChaseWarning() {
+  if (!state.monster.active) {
+    chaseWarningEl.classList.add("hidden");
+    return;
+  }
+  const mRoomName = ROOMS[state.monster.room].name;
+  chaseWarningEl.textContent =
+    state.monster.room === state.currentRoom
+      ? "⚠️ 蒼い影が同じ部屋にいる！クローゼットに隠れろ！"
+      : `⚠️ 蒼い影が接近中！（現在地: ${mRoomName}）`;
+  chaseWarningEl.classList.remove("hidden");
+}
+
+function findDoorToRoom(fromRoom, targetRoom) {
+  const room = ROOMS[fromRoom];
+  const direct = room.objects.find(o => o.targetRoom === targetRoom);
+  if (direct) return direct;
+
+  const nextRoom = findNextRoomStep(fromRoom, targetRoom);
+  return room.objects.find(o => o.targetRoom === nextRoom) || null;
+}
+
+// ==========================================
+// 部屋内の障害物（壁）を迂回するBFSグリッド経路探索
+// ==========================================
+function getNextWaypointInRoom(roomKey, startX, startY, goalX, goalY) {
+  const grid = ROOMS[roomKey].grid;
+  const startCol = Math.max(1, Math.min(COLS - 2, Math.floor(startX / TILE)));
+  const startRow = Math.max(1, Math.min(ROWS - 2, Math.floor(startY / TILE)));
+  const goalCol = Math.max(1, Math.min(COLS - 2, Math.floor(goalX / TILE)));
+  const goalRow = Math.max(1, Math.min(ROWS - 2, Math.floor(goalY / TILE)));
+
+  if (startCol === goalCol && startRow === goalRow) {
+    return { x: goalX, y: goalY };
+  }
+
+  const queue = [[startRow, startCol]];
+  const parent = Array.from({ length: ROWS }, () => Array(COLS).fill(null));
+  parent[startRow][startCol] = [-1, -1];
+
+  const dirs = [
+    [-1, 0], [1, 0], [0, -1], [0, 1]
+  ];
+
+  let found = false;
+  while (queue.length > 0) {
+    const [r, c] = queue.shift();
+    if (r === goalRow && c === goalCol) {
+      found = true;
+      break;
+    }
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr >= 1 && nr < ROWS - 1 && nc >= 1 && nc < COLS - 1) {
+        if (grid[nr][nc] === 0 && !parent[nr][nc]) {
+          parent[nr][nc] = [r, c];
+          queue.push([nr, nc]);
+        }
+      }
+    }
+  }
+
+  if (!found) {
+    return { x: goalX, y: goalY };
+  }
+
+  // ゴールからスタートの1歩目まで逆算
+  let currR = goalRow;
+  let currC = goalCol;
+  while (true) {
+    const p = parent[currR][currC];
+    if (!p || (p[0] === startRow && p[1] === startCol)) {
+      break;
+    }
+    currR = p[0];
+    currC = p[1];
+  }
+
+  return {
+    x: (currC + 0.5) * TILE,
+    y: (currR + 0.5) * TILE
+  };
+}
+
+function moveMonsterAlongPath(roomKey, goalX, goalY, speed) {
+  const wp = getNextWaypointInRoom(roomKey, state.monster.x, state.monster.y, goalX, goalY);
+  const dx = wp.x - state.monster.x;
+  const dy = wp.y - state.monster.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.5) return;
+
+  const vx = (dx / len) * speed;
+  const vy = (dy / len) * speed;
+
+  // タイル中心を通る経路なので引っかかりにくい（半径11で余裕を持たせる）
+  if (!collidesWall(roomKey, state.monster.x + vx, state.monster.y, 11)) {
+    state.monster.x += vx;
+  }
+  if (!collidesWall(roomKey, state.monster.x, state.monster.y + vy, 11)) {
+    state.monster.y += vy;
+  }
 }
 
 function updateMonster(dt) {
@@ -514,43 +630,54 @@ function updateMonster(dt) {
     if (state.monster.spawnCooldown <= 0) triggerMonsterChase();
     return;
   }
+
+  updateChaseWarning();
+
   state.monster.chaseTimer -= state.hiding ? dt * 2.2 : dt;
   if (state.monster.chaseTimer <= 0) {
     stopMonsterChase();
     showMessage("……足音が遠ざかっていった。");
     return;
   }
+
   if (state.monster.doorCooldown > 0) {
     state.monster.doorCooldown -= dt;
     return;
   }
+
   if (state.monster.room === state.currentRoom) {
     if (state.hiding) {
-      const wx = 10 * TILE + Math.sin(performance.now() * 0.002) * 140;
-      const wy = 7 * TILE + Math.cos(performance.now() * 0.0017) * 100;
-      moveEntityToward(state.monster, wx, wy, state.monster.speed * 0.7);
+      const wx = 10 * TILE + Math.sin(performance.now() * 0.002) * 120;
+      const wy = 7 * TILE + Math.cos(performance.now() * 0.0017) * 80;
+      moveMonsterAlongPath(state.monster.room, wx, wy, MONSTER_SPEED * 0.7);
       return;
     }
-    moveEntityToward(state.monster, state.player.x, state.player.y, state.monster.speed);
-    if (Math.hypot(state.player.x - state.monster.x, state.player.y - state.monster.y) < 26) {
+
+    // 同じ部屋内でも壁・テーブルを迂回してプレイヤーを追跡
+    moveMonsterAlongPath(state.monster.room, state.player.x, state.player.y, MONSTER_SPEED);
+
+    if (Math.hypot(state.player.x - state.monster.x, state.player.y - state.monster.y) < 28) {
       state.screen = "gameover";
       interactPromptEl.classList.add("hidden");
       document.getElementById("gameover-screen").classList.remove("hidden");
     }
   } else {
-    const mRoom = ROOMS[state.monster.room];
-    const nextRoomKey = findNextRoomStep(state.monster.room, state.currentRoom);
-    const door = mRoom.objects.find(o => o.targetRoom === nextRoomKey);
+    const door = findDoorToRoom(state.monster.room, state.currentRoom);
     if (door) {
-      const dx = (door.x + door.w / 2) * TILE;
-      const dy = (door.y + door.h / 2) * TILE;
-      if (Math.hypot(state.monster.x - dx, state.monster.y - dy) < 28) {
+      // ドアの前の通行可能な床タイルを目標にする
+      const doorCenterX = (door.x + door.w / 2) * TILE;
+      const doorCenterY = (door.y + door.h / 2) * TILE;
+      const approachX = Math.max(1.5 * TILE, Math.min((COLS - 1.5) * TILE, doorCenterX));
+      const approachY = Math.max(1.5 * TILE, Math.min((ROWS - 1.5) * TILE, doorCenterY));
+
+      if (Math.hypot(state.monster.x - approachX, state.monster.y - approachY) < 28) {
         state.monster.room = door.targetRoom;
         state.monster.x = door.targetX * TILE;
         state.monster.y = door.targetY * TILE;
-        state.monster.doorCooldown = 0.85;
+        state.monster.doorCooldown = 0.25;
+        updateChaseWarning();
       } else {
-        moveEntityToward(state.monster, dx, dy, state.monster.speed * 1.05);
+        moveMonsterAlongPath(state.monster.room, approachX, approachY, MONSTER_SPEED);
       }
     }
   }
@@ -565,6 +692,7 @@ function findNextRoomStep(fromRoom, toRoom) {
     const curr = path[path.length - 1];
     for (const o of ROOMS[curr].objects) {
       if (!o.targetRoom) continue;
+      if (o.type === "door_locked_basement" && !state.flags.basementUnlocked) continue;
       if (o.targetRoom === toRoom) return path[1] || o.targetRoom;
       if (!visited.has(o.targetRoom)) {
         visited.add(o.targetRoom);
@@ -586,17 +714,6 @@ function collidesWall(roomKey, px, py, radius) {
     if (row < 0 || row >= ROWS || col < 0 || col >= COLS || grid[row][col] === 1) return true;
   }
   return false;
-}
-
-function moveEntityToward(entity, tx, ty, speed) {
-  const dx = tx - entity.x;
-  const dy = ty - entity.y;
-  const len = Math.hypot(dx, dy);
-  if (len < 1) return;
-  const vx = (dx / len) * speed;
-  const vy = (dy / len) * speed;
-  if (!collidesWall(state.monster.room, entity.x + vx, entity.y, 14)) entity.x += vx;
-  if (!collidesWall(state.monster.room, entity.x, entity.y + vy, 14)) entity.y += vy;
 }
 
 function updatePlayer() {
@@ -723,7 +840,6 @@ function openPanelPuzzle() {
   puzzleDescEl.textContent = "押したマスと上下左右のランプが反転します。\nすべてのランプを青く点灯させてください。";
   puzzleFeedbackEl.textContent = "";
 
-  // 全点灯(1)から辺(1, 3, 5, 7)を逆適用した初期盤面（中央だけではクリア不可）
   const initialBoard = [
     1, 0, 1,
     0, 1, 0,
@@ -787,6 +903,7 @@ function openPanelPuzzle() {
 function render() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   const room = ROOMS[state.currentRoom];
+
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       ctx.fillStyle = room.grid[r][c] === 1 ? room.wallColor : room.floorColor;
@@ -795,6 +912,7 @@ function render() {
       ctx.strokeRect(c * TILE, r * TILE, TILE, TILE);
     }
   }
+
   for (const obj of room.objects) {
     const ox = obj.x * TILE, oy = obj.y * TILE, ow = obj.w * TILE, oh = obj.h * TILE;
     ctx.fillStyle = obj.color;
@@ -807,15 +925,19 @@ function render() {
     ctx.textAlign = "center";
     ctx.fillText(obj.label, ox + ow / 2, oy + oh / 2 + 4);
   }
-  if (!state.hiding) drawPlayer(state.player.x, state.player.y, state.player.walkFrame);
-  if (state.monster.active && state.monster.room === state.currentRoom) drawMonster(state.monster.x, state.monster.y);
 
-  const grad = ctx.createRadialGradient(state.player.x, state.player.y, 70, state.player.x, state.player.y, 330);
+  if (!state.hiding) drawPlayer(state.player.x, state.player.y, state.player.walkFrame);
+
+  const grad = ctx.createRadialGradient(state.player.x, state.player.y, 95, state.player.x, state.player.y, 380);
   grad.addColorStop(0, "rgba(0,0,0,0)");
-  grad.addColorStop(0.7, "rgba(4,8,18,0.65)");
-  grad.addColorStop(1, "rgba(2,4,10,0.94)");
+  grad.addColorStop(0.75, "rgba(4,8,18,0.5)");
+  grad.addColorStop(1, "rgba(2,4,10,0.85)");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, ROWS * TILE);
+
+  if (state.monster.active && state.monster.room === state.currentRoom) {
+    drawMonster(state.monster.x, state.monster.y);
+  }
 }
 
 function drawPlayer(x, y, frame) {
@@ -830,15 +952,33 @@ function drawPlayer(x, y, frame) {
 
 function drawMonster(x, y) {
   const wobble = Math.sin(performance.now() * 0.015) * 3;
-  ctx.fillStyle = "#4338ca";
+  const aura = ctx.createRadialGradient(x, y, 4, x, y, 46);
+  aura.addColorStop(0, "rgba(99, 102, 241, 0.85)");
+  aura.addColorStop(1, "rgba(79, 70, 229, 0)");
+  ctx.fillStyle = aura;
   ctx.beginPath();
-  ctx.arc(x, y - 6 + wobble, 20, 0, Math.PI * 2);
+  ctx.arc(x, y, 46, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillRect(x - 16, y - 4 + wobble, 32, 24);
+
+  ctx.fillStyle = "#4f46e5";
+  ctx.beginPath();
+  ctx.arc(x, y - 6 + wobble, 21, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(x - 17, y - 4 + wobble, 34, 25);
+  ctx.strokeStyle = "#a5b4fc";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x - 17, y - 4 + wobble, 34, 25);
+
   ctx.fillStyle = "#fff";
   ctx.beginPath();
-  ctx.arc(x - 7, y - 9 + wobble, 5, 0, Math.PI * 2);
-  ctx.arc(x + 7, y - 9 + wobble, 5, 0, Math.PI * 2);
+  ctx.arc(x - 7, y - 9 + wobble, 5.5, 0, Math.PI * 2);
+  ctx.arc(x + 7, y - 9 + wobble, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#090d16";
+  ctx.beginPath();
+  ctx.arc(x - 7, y - 9 + wobble, 2.3, 0, Math.PI * 2);
+  ctx.arc(x + 7, y - 9 + wobble, 2.3, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -871,7 +1011,6 @@ window.addEventListener("keydown", e => {
 });
 window.addEventListener("keyup", e => { state.keys[e.key.toLowerCase()] = false; });
 
-// スマホパッドイベント
 document.querySelectorAll(".pad-btn").forEach(btn => {
   const dir = btn.dataset.dir;
   const setDir = active => {

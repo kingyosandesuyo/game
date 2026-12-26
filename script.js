@@ -5,7 +5,8 @@
  * ・下部メッセージは約3秒で自動消滅（クリック/Enterで判定を吸わない）
  * ・クローゼット退出直後の誤再入室を防止
  * ・ESCキーで謎解き画面を閉じられる
- * ・クローゼット中に移動キーを押すと退出（退出先が壁なら出られない）
+ * ・クローゼット中に移動入力すると退出（退出先が壁なら出られない）
+ * ・スマホはアナログスティック操作
  */
 
 const canvas = document.getElementById("gameCanvas");
@@ -215,7 +216,7 @@ const state = {
   },
   elapsedSeconds: 0,
   keys: {},
-  touchDirs: { up: false, down: false, left: false, right: false }
+  stickVector: { x: 0, y: 0 }
 };
 
 const roomNameEl = document.getElementById("room-name");
@@ -224,6 +225,8 @@ const chaseWarningEl = document.getElementById("chase-warning");
 const interactPromptEl = document.getElementById("interact-prompt");
 const controlsHintEl = document.getElementById("controls-hint");
 const mobileControlsEl = document.getElementById("mobile-controls");
+const stickBaseEl = document.getElementById("stick-base");
+const stickKnobEl = document.getElementById("stick-knob");
 const mobileActionBtn = document.getElementById("mobile-action-btn");
 const invSlotsEl = document.getElementById("inv-slots");
 const msgBoxEl = document.getElementById("message-box");
@@ -236,12 +239,81 @@ const puzzleFeedbackEl = document.getElementById("puzzle-feedback");
 
 let onMessageClose = null;
 let messageTimer = 0;
+let activeStickPointerId = null;
+
+function resetStickVisual() {
+  activeStickPointerId = null;
+  state.stickVector.x = 0;
+  state.stickVector.y = 0;
+  stickKnobEl.style.transform = "translate(-50%, -50%)";
+}
+
+function updateStickFromPointer(clientX, clientY) {
+  const rect = stickBaseEl.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxRadius = rect.width * 0.5 - 14;
+
+  let dx = clientX - cx;
+  let dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+
+  if (dist > maxRadius && dist > 0) {
+    dx = (dx / dist) * maxRadius;
+    dy = (dy / dist) * maxRadius;
+  }
+
+  stickKnobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+
+  const deadzone = 10;
+  if (dist < deadzone) {
+    state.stickVector.x = 0;
+    state.stickVector.y = 0;
+    return;
+  }
+
+  const nx = dx / maxRadius;
+  const ny = dy / maxRadius;
+  const mag = Math.min(1, Math.hypot(nx, ny));
+  const angle = Math.atan2(ny, nx);
+  state.stickVector.x = Math.cos(angle) * mag;
+  state.stickVector.y = Math.sin(angle) * mag;
+
+  if (state.screen === "playing" && state.hiding && puzzleModalEl.classList.contains("hidden")) {
+    tryExitCloset(Math.cos(angle), Math.sin(angle));
+  }
+}
+
+stickBaseEl.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  activeStickPointerId = e.pointerId;
+  stickBaseEl.setPointerCapture(e.pointerId);
+  updateStickFromPointer(e.clientX, e.clientY);
+});
+
+stickBaseEl.addEventListener("pointermove", e => {
+  if (e.pointerId !== activeStickPointerId) return;
+  e.preventDefault();
+  updateStickFromPointer(e.clientX, e.clientY);
+});
+
+const releaseStick = e => {
+  if (e.pointerId !== activeStickPointerId) return;
+  if (stickBaseEl.hasPointerCapture(e.pointerId)) {
+    stickBaseEl.releasePointerCapture(e.pointerId);
+  }
+  resetStickVisual();
+};
+
+stickBaseEl.addEventListener("pointerup", releaseStick);
+stickBaseEl.addEventListener("pointercancel", releaseStick);
 
 function applyDeviceMode(mode) {
   state.deviceMode = mode;
+  resetStickVisual();
   if (mode === "mobile") {
     mobileControlsEl.classList.remove("hidden");
-    controlsHintEl.textContent = "移動: 左パッド ｜ 調べる: 右の「漁る」";
+    controlsHintEl.textContent = "移動: 左スティック ｜ 調べる: 右の「漁る」";
   } else {
     mobileControlsEl.classList.add("hidden");
     controlsHintEl.textContent = "移動: WASD / 矢印キー ｜ 調べる: Enter ｜ 閉じる: ESC";
@@ -318,7 +390,7 @@ function resetFullGame() {
   };
   state.elapsedSeconds = 0;
   state.keys = {};
-  state.touchDirs = { up: false, down: false, left: false, right: false };
+  resetStickVisual();
   onMessageClose = null;
   messageTimer = 0;
   msgBoxEl.classList.add("hidden");
@@ -363,7 +435,7 @@ function updateInteractPrompt() {
   const keyLabel = state.deviceMode === "mobile" ? "「漁る」ボタン" : "Enter";
   if (state.hiding) {
     state.nearbyObj = null;
-    interactPromptEl.textContent = `${keyLabel} または移動キーでクローゼットから出る`;
+    interactPromptEl.textContent = `${keyLabel} またはスティック操作でクローゼットから出る`;
     interactPromptEl.classList.remove("hidden");
     return;
   }
@@ -744,27 +816,29 @@ function collidesWall(roomKey, px, py, radius) {
 
 function updatePlayer() {
   if (!puzzleModalEl.classList.contains("hidden")) return;
-  let vx = 0, vy = 0;
-  if (state.keys["w"] || state.keys["arrowup"] || state.touchDirs.up) vy -= 1;
-  if (state.keys["s"] || state.keys["arrowdown"] || state.touchDirs.down) vy += 1;
-  if (state.keys["a"] || state.keys["arrowleft"] || state.touchDirs.left) vx -= 1;
-  if (state.keys["d"] || state.keys["arrowright"] || state.touchDirs.right) vx += 1;
+  let vx = state.stickVector.x;
+  let vy = state.stickVector.y;
+  if (state.keys["w"] || state.keys["arrowup"]) vy -= 1;
+  if (state.keys["s"] || state.keys["arrowdown"]) vy += 1;
+  if (state.keys["a"] || state.keys["arrowleft"]) vx -= 1;
+  if (state.keys["d"] || state.keys["arrowright"]) vx += 1;
 
-  if (state.hiding) {
-    if (vx || vy) {
-      const len = Math.hypot(vx, vy);
-      tryExitCloset(vx / len, vy / len);
+  const mag = Math.hypot(vx, vy);
+  if (mag > 0) {
+    const nx = vx / mag;
+    const ny = vy / mag;
+
+    if (state.hiding) {
+      tryExitCloset(nx, ny);
+      return;
     }
-    return;
-  }
 
-  if (vx || vy) {
-    const len = Math.hypot(vx, vy);
-    vx = (vx / len) * state.player.speed;
-    vy = (vy / len) * state.player.speed;
-    if (!collidesWall(state.currentRoom, state.player.x + vx, state.player.y, state.player.radius)) state.player.x += vx;
-    if (!collidesWall(state.currentRoom, state.player.x, state.player.y + vy, state.player.radius)) state.player.y += vy;
-    state.player.walkFrame += 0.2;
+    const scale = Math.min(1, mag);
+    const stepX = nx * state.player.speed * scale;
+    const stepY = ny * state.player.speed * scale;
+    if (!collidesWall(state.currentRoom, state.player.x + stepX, state.player.y, state.player.radius)) state.player.x += stepX;
+    if (!collidesWall(state.currentRoom, state.player.x, state.player.y + stepY, state.player.radius)) state.player.y += stepY;
+    state.player.walkFrame += 0.2 * scale;
   } else {
     state.player.walkFrame = 0;
   }
@@ -1060,30 +1134,6 @@ window.addEventListener("keydown", e => {
   }
 });
 window.addEventListener("keyup", e => { state.keys[e.key.toLowerCase()] = false; });
-
-document.querySelectorAll(".pad-btn").forEach(btn => {
-  const dir = btn.dataset.dir;
-  const setDir = active => {
-    state.touchDirs[dir] = active;
-    btn.classList.toggle("active", active);
-  };
-  btn.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    setDir(true);
-    if (state.screen === "playing" && state.hiding && puzzleModalEl.classList.contains("hidden")) {
-      const vec = {
-        up: [0, -1],
-        down: [0, 1],
-        left: [-1, 0],
-        right: [1, 0]
-      }[dir];
-      if (vec) tryExitCloset(vec[0], vec[1]);
-    }
-  });
-  btn.addEventListener("pointerup", () => setDir(false));
-  btn.addEventListener("pointercancel", () => setDir(false));
-  btn.addEventListener("pointerleave", () => setDir(false));
-});
 
 mobileActionBtn.addEventListener("pointerdown", e => {
   e.preventDefault();

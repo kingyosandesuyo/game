@@ -35,20 +35,27 @@
       <div id="inv-slots" aria-label="所持アイテム"></div>
       <div id="controls-hint">移動: WASD / 矢印キー ｜ 調べる: Enter ｜ 閉じる: ESC</div>
     </footer>
-  </div>
 
-  <!-- スマホ用 十字キー＆アクションボタン -->
-  <div id="mobile-controls" class="hidden">
-    <div class="dpad" aria-label="十字キー">
-      <button id="dpad-up" type="button" aria-label="上へ移動">▲</button>
-      <div class="dpad-mid">
-        <button id="dpad-left" type="button" aria-label="左へ移動">◀</button>
-        <div class="dpad-spacer" aria-hidden="true"></div>
-        <button id="dpad-right" type="button" aria-label="右へ移動">▶</button>
+    <!-- スマホ用 コントローラー（十字キー or スティック + アクションボタン） -->
+    <div id="mobile-controls" class="hidden">
+      <div id="dpad-control" class="dpad" aria-label="十字キー">
+        <button id="dpad-up" type="button" aria-label="上へ移動">▲</button>
+        <div class="dpad-mid">
+          <button id="dpad-left" type="button" aria-label="左へ移動">◀</button>
+          <div class="dpad-spacer" aria-hidden="true"></div>
+          <button id="dpad-right" type="button" aria-label="右へ移動">▶</button>
+        </div>
+        <button id="dpad-down" type="button" aria-label="下へ移動">▼</button>
       </div>
-      <button id="dpad-down" type="button" aria-label="下へ移動">▼</button>
+
+      <div id="stick-control" class="stick-wrap hidden" aria-label="バーチャルスティック">
+        <div id="stick-base" class="stick-base">
+          <div id="stick-knob" class="stick-knob"></div>
+        </div>
+      </div>
+
+      <button id="mobile-action-btn" type="button">漁る</button>
     </div>
-    <button id="mobile-action-btn" type="button">漁る</button>
   </div>
 
   <!-- 謎解きモーダル -->
@@ -71,7 +78,8 @@
     </div>
     <div class="overlay-buttons">
       <button id="start-pc-btn" type="button">PCで始める</button>
-      <button id="start-mobile-btn" type="button">スマホで始める</button>
+      <button id="start-mobile-stick-btn" type="button">スマホ（スティック）</button>
+      <button id="start-mobile-dpad-btn" type="button">スマホ（十字キー）</button>
     </div>
   </div>
 

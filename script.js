@@ -2,7 +2,7 @@
  * 蒼の館からの脱出 - メインゲームロジック
  * ・死亡時は最初からやり直し
  * ・敵出現時に謎解きモーダルを自動で閉じる
- * ・下部メッセージは約3秒で自動消滅（クリック/Enterで判定を吸わない）
+ * ・下部メッセージは約15秒で自動消滅（クリック/Enterで判定を吸わない）
  * ・クローゼット退出直後の誤再入室を防止
  * ・ESCキーで謎解き画面を閉じられる
  * ・クローゼット中に移動入力すると退出（退出先が壁なら出られない）
@@ -16,6 +16,7 @@
  * ・音楽室兼寝室のベッド付近からスタート（「気を失っていた」導入）
  * ・玄関ホールの絵画の矢印ヒント＆紋章床からの方向移動ギミックで「食堂の鍵」を入手
  * ・紋章を調べて開始（「どこかに書いてある順番通りに動いてみよう」）、誤移動で「順番が違うようだ」を表示
+ * ・スマホのダブルタップ拡大・ピンチジェスチャ抑止
  */
 
 const canvas = document.getElementById("gameCanvas");
@@ -27,7 +28,7 @@ const ROWS = 14;
 
 const PLAYER_SPEED = 3.1;
 const MONSTER_SPEED = PLAYER_SPEED * 0.95; // プレイヤー1に対して0.95の速度
-const MESSAGE_AUTO_CLOSE_SEC = 3.0;
+const MESSAGE_AUTO_CLOSE_SEC = 10;
 
 // 玄関ホール方向移動ギミックの起点と正解ルート
 const HALL_STEP_ORIGIN = { col: 9, row: 7 };
@@ -1342,6 +1343,27 @@ window.addEventListener("keyup", e => { state.keys[e.key.toLowerCase()] = false;
 mobileActionBtn.addEventListener("pointerdown", e => {
   e.preventDefault();
   triggerInteract();
+});
+
+// スマホのダブルタップ拡大・ピンチジェスチャ抑止
+let lastTouchEndTime = 0;
+document.addEventListener("touchend", e => {
+  if (state.deviceMode !== "mobile") return;
+  const now = performance.now();
+  if (now - lastTouchEndTime <= 300) {
+    e.preventDefault();
+  }
+  lastTouchEndTime = now;
+}, { passive: false });
+
+document.addEventListener("dblclick", e => {
+  if (state.deviceMode === "mobile") {
+    e.preventDefault();
+  }
+}, { passive: false });
+
+["gesturestart", "gesturechange", "gestureend"].forEach(evt => {
+  document.addEventListener(evt, e => e.preventDefault(), { passive: false });
 });
 
 function startWithMode(mode) {

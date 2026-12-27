@@ -6,7 +6,16 @@
  * ・クローゼット退出直後の誤再入室を防止
  * ・ESCキーで謎解き画面を閉じられる
  * ・クローゼット中に移動入力すると退出（退出先が壁なら出られない）
+ * ・クローゼット入室直後の押しっぱなし退出を防止（一度ニュートラルに戻す必要あり）
  * ・スマホはアナログスティック操作
+ * ・仕掛け本棚の解除を正規クリア条件に追加
+ * ・暗号配電盤の途中経過を保持（リセットボタン押下時のみ初期化）
+ * ・敵の再出現間隔を30〜55秒に調整
+ * ・仕掛け本棚を色分け・記号バッジ・選択順表示に対応
+ * ・書斎の仕掛け本棚を音楽室扉から離して誤移動を防止
+ * ・音楽室兼寝室のベッド付近からスタート（「気を失っていた」導入）
+ * ・玄関ホールの絵画の矢印ヒント＆紋章床からの方向移動ギミックで「食堂の鍵」を入手
+ * ・紋章を調べて開始（「どこかに書いてある順番通りに動いてみよう」）、誤移動で「順番が違うようだ」を表示
  */
 
 const canvas = document.getElementById("gameCanvas");
@@ -20,6 +29,10 @@ const PLAYER_SPEED = 3.1;
 const MONSTER_SPEED = PLAYER_SPEED * 0.95; // プレイヤー1に対して0.95の速度
 const MESSAGE_AUTO_CLOSE_SEC = 3.0;
 
+// 玄関ホール方向移動ギミックの起点と正解ルート
+const HALL_STEP_ORIGIN = { col: 9, row: 7 };
+const HALL_STEP_SEQUENCE = ["UP", "RIGHT", "DOWN", "RIGHT", "UP", "LEFT"];
+
 const ITEMS = {
   memo_clock: {
     name: "古びた日記の切れ端",
@@ -28,6 +41,10 @@ const ITEMS = {
   torn_score: {
     name: "破れた楽譜",
     desc: "五線譜に音名が書かれている：\n『ド → ミ → ソ → ラ → ファ → ド』"
+  },
+  dining_key: {
+    name: "食堂の鍵",
+    desc: "真鍮製の重みがある鍵。玄関ホール東側の「食堂への扉」を開けられる。"
   },
   small_key: {
     name: "錆びた小鍵",
@@ -71,12 +88,15 @@ const ROOMS = {
     objects: [
       { id: "exit_door", x: 9, y: 0, w: 2, h: 1, type: "door_exit", label: "脱出大扉", color: "#d97706" },
       { id: "to_study", x: 0, y: 6, w: 1, h: 2, type: "door", targetRoom: "study", targetX: 18, targetY: 6.5, label: "書斎へ", color: "#3b82f6" },
-      { id: "to_dining", x: 19, y: 6, w: 1, h: 2, type: "door", targetRoom: "dining", targetX: 1.5, targetY: 6.5, label: "食堂へ", color: "#3b82f6" },
+      { id: "to_dining", x: 19, y: 6, w: 1, h: 2, type: "door_locked_dining", targetRoom: "dining", targetX: 1.5, targetY: 6.5, label: "食堂へ", color: "#2563eb" },
       { id: "to_basement", x: 9, y: 13, w: 2, h: 1, type: "door_locked_basement", targetRoom: "basement", targetX: 9.5, targetY: 1.5, label: "地下階段", color: "#6366f1" },
       { id: "hall_closet", x: 2, y: 1, w: 1, h: 1, type: "closet", label: "クローゼット", color: "#78350f" },
       { id: "hall_statue", x: 6, y: 2, w: 1, h: 1, type: "inspect", label: "蒼い騎士像", color: "#60a5fa",
         text: "不気味な蒼い騎士の石像だ。\n台座に『四つの色が導く真実：空・森・太陽・血』と刻まれている。" },
-      { id: "hall_safe", x: 13, y: 2, w: 1, h: 1, type: "puzzle_safe", label: "壁の金庫", color: "#94a3b8" }
+      { id: "hall_safe", x: 13, y: 2, w: 1, h: 1, type: "puzzle_safe", label: "壁の金庫", color: "#94a3b8" },
+      { id: "hall_painting", x: 16, y: 1, w: 2, h: 1, type: "view_painting", label: "不気味な絵画", color: "#7c3aed" },
+      { id: "hall_keybox", x: 18, y: 3, w: 1, h: 1, type: "dining_key_box", label: "鍵付き小棚", color: "#0d9488" },
+      { id: "hall_crest", x: HALL_STEP_ORIGIN.col, y: HALL_STEP_ORIGIN.row, w: 1, h: 1, type: "inspect_crest", label: "紋章", color: "#1d4ed8", hiddenOnCanvas: true }
     ]
   },
   study: {
@@ -103,8 +123,8 @@ const ROOMS = {
       { id: "study_to_hall", x: 19, y: 6, w: 1, h: 2, type: "door", targetRoom: "hall", targetX: 1.5, targetY: 6.5, label: "玄関へ", color: "#3b82f6" },
       { id: "study_to_music", x: 9, y: 0, w: 2, h: 1, type: "door", targetRoom: "music", targetX: 9.5, targetY: 12, label: "音楽室へ", color: "#3b82f6" },
       { id: "study_closet", x: 17, y: 1, w: 1, h: 1, type: "closet", label: "クローゼット", color: "#78350f" },
-      { id: "study_desk", x: 3, y: 1, w: 2, h: 1, type: "item_memo", label: "執務机", color: "#b45309" },
-      { id: "study_bookshelf", x: 8, y: 1, w: 2, h: 1, type: "puzzle_books", label: "仕掛け本棚", color: "#8b5cf6" },
+      { id: "study_desk", x: 2, y: 1, w: 2, h: 1, type: "item_memo", label: "執務机", color: "#b45309" },
+      { id: "study_bookshelf", x: 5, y: 1, w: 2, h: 1, type: "puzzle_books", label: "仕掛け本棚", color: "#8b5cf6" },
       { id: "study_clock", x: 14, y: 1, w: 1, h: 1, type: "inspect", label: "大時計", color: "#eab308",
         text: "針が完全に錆びついて止まっている大時計だ。\n長針と短針は『3時15分』を指している。" }
     ]
@@ -199,20 +219,32 @@ const ROOMS = {
 const state = {
   screen: "title",
   deviceMode: "pc",
-  currentRoom: "hall",
-  player: { x: 9.5 * TILE, y: 7 * TILE, radius: 13, speed: PLAYER_SPEED, walkFrame: 0 },
+  currentRoom: "music",
+  player: { x: 14.5 * TILE, y: 9.5 * TILE, radius: 13, speed: PLAYER_SPEED, walkFrame: 0 },
   nearbyObj: null,
   hiding: false,
   hidingExitCooldown: 0,
+  closetExitRequiresReinput: false,
   inventory: [],
   flags: {
     gotMemo: false, safeSolved: false, gotSmallKey: false,
     cabinetOpened: false, ventOpened: false, pianoSolved: false,
-    booksSolved: false, panelSolved: false, basementUnlocked: false
+    booksSolved: false, panelSolved: false, basementUnlocked: false,
+    hallStepSolved: false, gotDiningKey: false
+  },
+  hallStepPuzzle: {
+    active: false,
+    lastCol: -1,
+    lastRow: -1,
+    steps: []
+  },
+  panelPuzzle: {
+    board: [1, 0, 1, 0, 1, 0, 1, 0, 1],
+    moves: 0
   },
   monster: {
     active: false, room: "study", x: 10 * TILE, y: 6.5 * TILE,
-    speed: MONSTER_SPEED, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 6
+    speed: MONSTER_SPEED, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 30
   },
   elapsedSeconds: 0,
   keys: {},
@@ -269,6 +301,9 @@ function updateStickFromPointer(clientX, clientY) {
   if (dist < deadzone) {
     state.stickVector.x = 0;
     state.stickVector.y = 0;
+    if (state.hiding) {
+      state.closetExitRequiresReinput = false;
+    }
     return;
   }
 
@@ -279,7 +314,7 @@ function updateStickFromPointer(clientX, clientY) {
   state.stickVector.x = Math.cos(angle) * mag;
   state.stickVector.y = Math.sin(angle) * mag;
 
-  if (state.screen === "playing" && state.hiding && puzzleModalEl.classList.contains("hidden")) {
+  if (state.screen === "playing" && state.hiding && !state.closetExitRequiresReinput && puzzleModalEl.classList.contains("hidden")) {
     tryExitCloset(Math.cos(angle), Math.sin(angle));
   }
 }
@@ -303,6 +338,9 @@ const releaseStick = e => {
     stickBaseEl.releasePointerCapture(e.pointerId);
   }
   resetStickVisual();
+  if (state.hiding) {
+    state.closetExitRequiresReinput = false;
+  }
 };
 
 stickBaseEl.addEventListener("pointerup", releaseStick);
@@ -372,21 +410,37 @@ function renderInventory() {
   });
 }
 
+function resetHallStepTracking() {
+  state.hallStepPuzzle = {
+    active: false,
+    lastCol: -1,
+    lastRow: -1,
+    steps: []
+  };
+}
+
 function resetFullGame() {
-  state.currentRoom = "hall";
-  state.player = { x: 9.5 * TILE, y: 7 * TILE, radius: 13, speed: PLAYER_SPEED, walkFrame: 0 };
+  state.currentRoom = "music";
+  state.player = { x: 14.5 * TILE, y: 9.5 * TILE, radius: 13, speed: PLAYER_SPEED, walkFrame: 0 };
   state.nearbyObj = null;
   state.hiding = false;
   state.hidingExitCooldown = 0;
+  state.closetExitRequiresReinput = false;
   state.inventory = [];
   state.flags = {
     gotMemo: false, safeSolved: false, gotSmallKey: false,
     cabinetOpened: false, ventOpened: false, pianoSolved: false,
-    booksSolved: false, panelSolved: false, basementUnlocked: false
+    booksSolved: false, panelSolved: false, basementUnlocked: false,
+    hallStepSolved: false, gotDiningKey: false
+  };
+  resetHallStepTracking();
+  state.panelPuzzle = {
+    board: [1, 0, 1, 0, 1, 0, 1, 0, 1],
+    moves: 0
   };
   state.monster = {
     active: false, room: "study", x: 10 * TILE, y: 6.5 * TILE,
-    speed: MONSTER_SPEED, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 6
+    speed: MONSTER_SPEED, chaseTimer: 0, doorCooldown: 0, spawnCooldown: 30
   };
   state.elapsedSeconds = 0;
   state.keys = {};
@@ -398,7 +452,7 @@ function resetFullGame() {
   chaseWarningEl.classList.add("hidden");
   interactPromptEl.classList.add("hidden");
   renderInventory();
-  roomNameEl.textContent = ROOMS.hall.name;
+  roomNameEl.textContent = ROOMS.music.name;
 }
 
 function isNearObject(obj) {
@@ -414,10 +468,13 @@ function findNearestInteractable() {
   let best = null;
   let bestDist = Infinity;
   for (const obj of room.objects) {
+    if (obj.type === "inspect_crest" && state.flags.hallStepSolved) continue;
     const cx = (obj.x + obj.w / 2) * TILE;
     const cy = (obj.y + obj.h / 2) * TILE;
     const dist = Math.hypot(state.player.x - cx, state.player.y - cy);
-    const threshold = Math.max(obj.w, obj.h) * TILE * 0.5 + 36;
+    const threshold = obj.type === "inspect_crest"
+      ? TILE * 0.75
+      : Math.max(obj.w, obj.h) * TILE * 0.5 + 36;
     if (dist <= threshold && dist < bestDist) {
       bestDist = dist;
       best = obj;
@@ -435,13 +492,14 @@ function updateInteractPrompt() {
   const keyLabel = state.deviceMode === "mobile" ? "「漁る」ボタン" : "Enter";
   if (state.hiding) {
     state.nearbyObj = null;
-    interactPromptEl.textContent = `${keyLabel} またはスティック操作でクローゼットから出る`;
+    interactPromptEl.textContent = `${keyLabel} または移動キー押し直しでクローゼットから出る`;
     interactPromptEl.classList.remove("hidden");
     return;
   }
   state.nearbyObj = findNearestInteractable();
   if (state.nearbyObj) {
-    interactPromptEl.textContent = `${keyLabel}で漁る（${state.nearbyObj.label}）`;
+    const label = state.nearbyObj.type === "inspect_crest" ? "紋章を見る" : `漁る（${state.nearbyObj.label}）`;
+    interactPromptEl.textContent = `${keyLabel}で${label}`;
     interactPromptEl.classList.remove("hidden");
   } else {
     interactPromptEl.classList.add("hidden");
@@ -473,6 +531,7 @@ function tryExitCloset(dx = 0, dy = 0) {
   state.player.x = valid.x;
   state.player.y = valid.y;
   state.hiding = false;
+  state.closetExitRequiresReinput = false;
   state.nearbyObj = null;
   state.hidingExitCooldown = 0.25;
   interactPromptEl.classList.add("hidden");
@@ -501,12 +560,38 @@ function handleObjectInteract(obj) {
     case "inspect":
       showMessage(obj.text);
       break;
+    case "inspect_crest":
+      if (state.flags.hallStepSolved) {
+        showMessage("紋章はすでに淡く光り終えている。");
+        return;
+      }
+      state.hallStepPuzzle = {
+        active: true,
+        lastCol: Math.floor(state.player.x / TILE),
+        lastRow: Math.floor(state.player.y / TILE),
+        steps: []
+      };
+      showMessage("どこかに書いてある順番通りに動いてみよう");
+      break;
     case "door":
       state.currentRoom = obj.targetRoom;
       state.player.x = obj.targetX * TILE;
       state.player.y = obj.targetY * TILE;
       state.nearbyObj = null;
+      resetHallStepTracking();
       roomNameEl.textContent = ROOMS[state.currentRoom].name;
+      break;
+    case "door_locked_dining":
+      if (!hasItem("dining_key")) {
+        showMessage("食堂の扉には重厚な錠が下りている。「食堂の鍵」が必要だ。");
+      } else {
+        state.currentRoom = obj.targetRoom;
+        state.player.x = obj.targetX * TILE;
+        state.player.y = obj.targetY * TILE;
+        state.nearbyObj = null;
+        resetHallStepTracking();
+        roomNameEl.textContent = ROOMS[state.currentRoom].name;
+      }
       break;
     case "door_locked_basement":
       if (!state.flags.basementUnlocked) {
@@ -516,6 +601,7 @@ function handleObjectInteract(obj) {
         state.player.x = obj.targetX * TILE;
         state.player.y = obj.targetY * TILE;
         state.nearbyObj = null;
+        resetHallStepTracking();
         roomNameEl.textContent = ROOMS[state.currentRoom].name;
       }
       break;
@@ -542,8 +628,23 @@ function handleObjectInteract(obj) {
         return;
       }
       state.hiding = true;
+      state.closetExitRequiresReinput = true;
       state.nearbyObj = null;
       showMessage("クローゼットの中に身を潜めた……");
+      break;
+    case "view_painting":
+      openPaintingModal();
+      break;
+    case "dining_key_box":
+      if (state.flags.gotDiningKey) {
+        showMessage("小棚の中はもう空っぽだ。");
+      } else if (!state.flags.hallStepSolved) {
+        showMessage("小さな金属製の収納棚だ。鍵穴はなく、電子錠が固く閉ざされている。");
+      } else {
+        state.flags.gotDiningKey = true;
+        addItem("dining_key");
+        showMessage("解除された小棚から「食堂の鍵」を手に入れた！");
+      }
       break;
     case "item_memo":
       if (!state.flags.gotMemo) {
@@ -595,11 +696,53 @@ function handleObjectInteract(obj) {
     case "final_box":
       if (hasItem("master_key")) showMessage("祭壇の台座は空になっている。");
       else if (!state.flags.panelSolved) showMessage("電磁ロックで封印されている。近くの配電盤を操作しよう。");
+      else if (!state.flags.booksSolved) showMessage("書斎の仕掛け本棚の連動がまだ完了していないようだ。");
       else {
         addItem("master_key");
         showMessage("「玄関の黄金鍵」を手に入れた！\n館の奥から凄まじい咆哮が響く！", () => triggerMonsterChase("hall"));
       }
       break;
+  }
+}
+
+function updateHallStepPuzzle() {
+  if (state.currentRoom !== "hall" || state.flags.hallStepSolved || state.hiding) return;
+
+  const col = Math.floor(state.player.x / TILE);
+  const row = Math.floor(state.player.y / TILE);
+  const tracker = state.hallStepPuzzle;
+
+  if (!tracker.active) return;
+  if (col === tracker.lastCol && row === tracker.lastRow) return;
+
+  const dc = col - tracker.lastCol;
+  const dr = row - tracker.lastRow;
+  tracker.lastCol = col;
+  tracker.lastRow = row;
+
+  let dir = null;
+  if (dc === 0 && dr === -1) dir = "UP";
+  else if (dc === 0 && dr === 1) dir = "DOWN";
+  else if (dc === -1 && dr === 0) dir = "LEFT";
+  else if (dc === 1 && dr === 0) dir = "RIGHT";
+
+  if (!dir) {
+    resetHallStepTracking();
+    showMessage("順番が違うようだ");
+    return;
+  }
+
+  const expected = HALL_STEP_SEQUENCE[tracker.steps.length];
+  if (dir === expected) {
+    tracker.steps.push(dir);
+    if (tracker.steps.length === HALL_STEP_SEQUENCE.length) {
+      state.flags.hallStepSolved = true;
+      resetHallStepTracking();
+      showMessage("カチリ……！玄関ホール東側の「鍵付き小棚」のロックが外れた！");
+    }
+  } else {
+    resetHallStepTracking();
+    showMessage("順番が違うようだ");
   }
 }
 
@@ -612,7 +755,12 @@ function triggerMonsterChase(forceRoom = null) {
   }
 
   const neighbors = ROOMS[state.currentRoom].objects
-    .filter(o => o.targetRoom && !(o.type === "door_locked_basement" && !state.flags.basementUnlocked))
+    .filter(o => {
+      if (!o.targetRoom) return false;
+      if (o.type === "door_locked_basement" && !state.flags.basementUnlocked) return false;
+      if (o.type === "door_locked_dining" && !hasItem("dining_key")) return false;
+      return true;
+    })
     .map(o => o.targetRoom);
 
   const spawnRoom = forceRoom && forceRoom !== state.currentRoom
@@ -631,7 +779,7 @@ function triggerMonsterChase(forceRoom = null) {
 
 function stopMonsterChase() {
   state.monster.active = false;
-  state.monster.spawnCooldown = 16 + Math.random() * 8;
+  state.monster.spawnCooldown = 30 + Math.random() * 25;
   chaseWarningEl.classList.add("hidden");
 }
 
@@ -791,6 +939,7 @@ function findNextRoomStep(fromRoom, toRoom) {
     for (const o of ROOMS[curr].objects) {
       if (!o.targetRoom) continue;
       if (o.type === "door_locked_basement" && !state.flags.basementUnlocked) continue;
+      if (o.type === "door_locked_dining" && !hasItem("dining_key")) continue;
       if (o.targetRoom === toRoom) return path[1] || o.targetRoom;
       if (!visited.has(o.targetRoom)) {
         visited.add(o.targetRoom);
@@ -829,6 +978,7 @@ function updatePlayer() {
     const ny = vy / mag;
 
     if (state.hiding) {
+      if (state.closetExitRequiresReinput) return;
       tryExitCloset(nx, ny);
       return;
     }
@@ -839,7 +989,9 @@ function updatePlayer() {
     if (!collidesWall(state.currentRoom, state.player.x + stepX, state.player.y, state.player.radius)) state.player.x += stepX;
     if (!collidesWall(state.currentRoom, state.player.x, state.player.y + stepY, state.player.radius)) state.player.y += stepY;
     state.player.walkFrame += 0.2 * scale;
+    updateHallStepPuzzle();
   } else {
+    state.closetExitRequiresReinput = false;
     state.player.walkFrame = 0;
   }
 }
@@ -848,6 +1000,25 @@ function updatePlayer() {
 document.getElementById("modal-close").addEventListener("click", () => {
   closePuzzleModalIfOpen();
 });
+
+function openPaintingModal() {
+  puzzleTitleEl.textContent = "古びた額縁の絵画";
+  puzzleDescEl.textContent = "暗闇の中に蒼い紋章と、6つの矢印が浮かび上がっている。";
+  puzzleFeedbackEl.textContent = "";
+  const arrows = ["↑", "→", "↓", "→", "↑", "←"];
+  puzzleBodyEl.innerHTML = `
+    <div style="background:#0f172a;border:2px solid #7c3aed;border-radius:10px;padding:14px;text-align:center;">
+      <div style="font-size:24px;font-weight:bold;letter-spacing:8px;color:#c4b5fd;margin-bottom:10px;">
+        ${arrows.join(" ")}
+      </div>
+      <div style="font-size:13px;color:#cbd5e1;line-height:1.6;">
+        『玄関ホール中央の<strong>紋章</strong>を調べてから、<br>
+        示された矢印の順番通りに1歩ずつ歩め』
+      </div>
+    </div>
+  `;
+  puzzleModalEl.classList.remove("hidden");
+}
 
 function openSafePuzzle() {
   puzzleTitleEl.textContent = "壁の4桁ダイヤル金庫";
@@ -913,19 +1084,33 @@ function openBooksPuzzle() {
   puzzleDescEl.textContent = "4冊の魔導書を正しい順番に押してください。";
   puzzleFeedbackEl.textContent = "";
   const books = [
-    { id: "red", name: "真紅の書", bg: "#b91c1c" },
-    { id: "blue", name: "蒼穹の書", bg: "#1d4ed8" },
-    { id: "yellow", name: "黄金の書", bg: "#b45309" },
-    { id: "green", name: "翠緑の書", bg: "#15803d" }
+    { id: "red", name: "真紅の書", mark: "■ 赤", bg: "#ef4444", fg: "#ffffff" },
+    { id: "blue", name: "蒼穹の書", mark: "◆ 青", bg: "#3b82f6", fg: "#ffffff" },
+    { id: "yellow", name: "黄金の書", mark: "● 黄", bg: "#facc15", fg: "#111827" },
+    { id: "green", name: "翠緑の書", mark: "▲ 緑", bg: "#22c55e", fg: "#052e16" }
   ];
   const answer = ["blue", "green", "yellow", "red"];
   let picked = [];
-  puzzleBodyEl.innerHTML = `<div class="book-order-grid">${books.map(b => `<button class="book-btn" data-id="${b.id}" style="background:${b.bg};">${b.name}</button>`).join("")}</div>`;
+  puzzleBodyEl.innerHTML = `
+    <div class="book-order-grid">
+      ${books.map(b => `
+        <button type="button" class="book-btn" data-id="${b.id}" style="background:${b.bg};color:${b.fg};border:2px solid rgba(255,255,255,0.35);">
+          <div>${b.name}</div>
+          <small>${b.mark}</small>
+        </button>
+      `).join("")}
+    </div>
+    <div id="books-seq" style="margin-top:8px;">選択順: なし</div>
+  `;
+  const seqEl = document.getElementById("books-seq");
+  const nameMap = Object.fromEntries(books.map(b => [b.id, b.name]));
   puzzleBodyEl.querySelectorAll(".book-btn").forEach(btn => btn.addEventListener("click", () => {
     const id = btn.dataset.id;
     if (picked.includes(id)) return;
     picked.push(id);
     btn.style.opacity = "0.45";
+    btn.style.outline = "3px solid #ffffff";
+    seqEl.textContent = "選択順: " + picked.map((x, idx) => `${idx + 1}.${nameMap[x]}`).join(" → ");
     if (picked.length === 4) {
       if (picked.join(",") === answer.join(",")) {
         state.flags.booksSolved = true;
@@ -934,7 +1119,11 @@ function openBooksPuzzle() {
       } else {
         puzzleFeedbackEl.textContent = "順番が違うようだ。";
         picked = [];
-        puzzleBodyEl.querySelectorAll(".book-btn").forEach(b => (b.style.opacity = "1"));
+        seqEl.textContent = "選択順: なし";
+        puzzleBodyEl.querySelectorAll(".book-btn").forEach(b => {
+          b.style.opacity = "1";
+          b.style.outline = "none";
+        });
       }
     }
   }));
@@ -946,13 +1135,8 @@ function openPanelPuzzle() {
   puzzleDescEl.textContent = "押したマスと上下左右のランプが反転します。\nすべてのランプを青く点灯させてください。";
   puzzleFeedbackEl.textContent = "";
 
-  const initialBoard = [
-    1, 0, 1,
-    0, 1, 0,
-    1, 0, 1
-  ];
-  let board = [...initialBoard];
-  let moves = 0;
+  const initialBoard = [1, 0, 1, 0, 1, 0, 1, 0, 1];
+  const puzzleState = state.panelPuzzle;
 
   const toggle = idx => {
     const r = Math.floor(idx / 3);
@@ -960,17 +1144,17 @@ function openPanelPuzzle() {
     for (const [tr, tc] of [[r, c], [r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]]) {
       if (tr >= 0 && tr < 3 && tc >= 0 && tc < 3) {
         const ti = tr * 3 + tc;
-        board[ti] = board[ti] ? 0 : 1;
+        puzzleState.board[ti] = puzzleState.board[ti] ? 0 : 1;
       }
     }
   };
 
   const renderBoard = () => {
-    const litCount = board.filter(Boolean).length;
+    const litCount = puzzleState.board.filter(Boolean).length;
     puzzleBodyEl.innerHTML = `
-      <div class="panel-meta">点灯: ${litCount} / 9 ｜ 操作回数: ${moves}</div>
+      <div class="panel-meta">点灯: ${litCount} / 9 ｜ 操作回数: ${puzzleState.moves}</div>
       <div class="switch-grid">
-        ${board.map((v, i) => `<div class="switch-cell ${v ? "on" : ""}" data-idx="${i}"></div>`).join("")}
+        ${puzzleState.board.map((v, i) => `<div class="switch-cell ${v ? "on" : ""}" data-idx="${i}"></div>`).join("")}
       </div>
       <div class="panel-actions">
         <button type="button" class="reset-btn" id="panel-reset-btn">盤面をリセット</button>
@@ -981,11 +1165,11 @@ function openPanelPuzzle() {
       cell.addEventListener("click", () => {
         const idx = Number(cell.dataset.idx);
         toggle(idx);
-        moves += 1;
+        puzzleState.moves += 1;
         puzzleFeedbackEl.textContent = "";
         renderBoard();
 
-        if (board.every(v => v === 1)) {
+        if (puzzleState.board.every(v => v === 1)) {
           state.flags.panelSolved = true;
           puzzleModalEl.classList.add("hidden");
           showMessage("祭壇の封印が解除された！");
@@ -994,8 +1178,8 @@ function openPanelPuzzle() {
     });
 
     document.getElementById("panel-reset-btn").addEventListener("click", () => {
-      board = [...initialBoard];
-      moves = 0;
+      puzzleState.board = [...initialBoard];
+      puzzleState.moves = 0;
       puzzleFeedbackEl.textContent = "初期状態に戻しました。";
       renderBoard();
     });
@@ -1018,7 +1202,27 @@ function render() {
     }
   }
 
+  // 玄関ホールの方向移動ギミック用・紋章タイル描画
+  if (state.currentRoom === "hall") {
+    const ox = HALL_STEP_ORIGIN.col * TILE;
+    const oy = HALL_STEP_ORIGIN.row * TILE;
+    ctx.fillStyle = state.flags.hallStepSolved
+      ? "rgba(16, 185, 129, 0.28)"
+      : state.hallStepPuzzle.active
+        ? "rgba(139, 92, 246, 0.35)"
+        : "rgba(59, 130, 246, 0.24)";
+    ctx.fillRect(ox + 3, oy + 3, TILE - 6, TILE - 6);
+    ctx.strokeStyle = state.flags.hallStepSolved ? "#34d399" : "#93c5fd";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(ox + 3, oy + 3, TILE - 6, TILE - 6);
+    ctx.fillStyle = "#dbeafe";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("紋章", ox + TILE / 2, oy + TILE / 2 + 3);
+  }
+
   for (const obj of room.objects) {
+    if (obj.hiddenOnCanvas) continue;
     const ox = obj.x * TILE, oy = obj.y * TILE, ow = obj.w * TILE, oh = obj.h * TILE;
     ctx.fillStyle = obj.color;
     ctx.fillRect(ox + 2, oy + 2, ow - 4, oh - 4);
@@ -1145,7 +1349,7 @@ function startWithMode(mode) {
   resetFullGame();
   document.getElementById("title-screen").classList.add("hidden");
   state.screen = "playing";
-  showMessage("冷たい風とともに玄関の扉が閉まってしまった……。\n近づいて調べる操作で脱出の鍵を探そう！");
+  showMessage("気がつくと、見知らぬ部屋のベッドの上で倒れていた……。\nいつの間にか閉じ込められている。まずは周囲を調べて手がかりを探そう。");
 }
 
 document.getElementById("start-pc-btn").addEventListener("click", () => startWithMode("pc"));
@@ -1156,7 +1360,7 @@ document.getElementById("retry-btn").addEventListener("click", () => {
   resetFullGame();
   document.getElementById("gameover-screen").classList.add("hidden");
   state.screen = "playing";
-  showMessage("最初からやり直しだ……。\n館の奥に気配を感じる。");
+  showMessage("またベッドの上で意識が戻った……。\n館の奥に気配を感じる。");
 });
 
 document.getElementById("restart-btn").addEventListener("click", () => {

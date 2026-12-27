@@ -7,6 +7,7 @@
  * ・ESCキーで謎解き画面を閉じられる
  * ・クローゼット中に移動入力すると退出（退出先が壁なら出られない）
  * ・クローゼット入室直後の押しっぱなし退出を防止（一度ニュートラルに戻す必要あり）
+ * ・クローゼット滞在時間は最大15秒（超過で自動退出）
  * ・スマホは十字キー操作（D-Pad）
  * ・仕掛け本棚の解除を正規クリア条件に追加
  * ・暗号配電盤の途中経過を保持（リセットボタン押下時のみ初期化）
@@ -18,7 +19,7 @@
  * ・紋章を調べて開始（「どこかに書いてある順番通りに動いてみよう」）、誤移動で「順番が違うようだ」を表示
  * ・スマホのダブルタップ拡大・ピンチジェスチャ抑止
  * ・dtベースの移動速度統一、メッセージ中の黄色枠非表示、ロッカー前面退出、blur時キー初期化
- * ・メッセージ表示中でも謎解き/探索は可能、クローゼットへの誤入室のみ抑止
+ * ・メッセージ表示中でもクローゼット/タンス/ロッカーに入室可能
  */
 
 const canvas = document.getElementById("gameCanvas");
@@ -31,6 +32,7 @@ const ROWS = 14;
 const PLAYER_SPEED = 3.1; // 60FPS換算の基準速度（タイル/フレーム相当）
 const MONSTER_SPEED = PLAYER_SPEED * 0.95;
 const MESSAGE_AUTO_CLOSE_SEC = 10.0;
+const CLOSET_MAX_HIDE_SEC = 15.0;
 
 const HALL_STEP_ORIGIN = { col: 9, row: 7 };
 const HALL_STEP_SEQUENCE = ["UP", "RIGHT", "DOWN", "RIGHT", "UP", "LEFT"];
@@ -226,6 +228,7 @@ const state = {
   nearbyObj: null,
   hiding: false,
   hidingClosetId: null,
+  hidingTimer: 0,
   hidingExitCooldown: 0,
   closetExitRequiresReinput: false,
   inventory: [],
@@ -430,6 +433,7 @@ function resetFullGame() {
   state.nearbyObj = null;
   state.hiding = false;
   state.hidingClosetId = null;
+  state.hidingTimer = 0;
   state.hidingExitCooldown = 0;
   state.closetExitRequiresReinput = false;
   state.inventory = [];
@@ -501,8 +505,9 @@ function updateInteractPrompt() {
   }
   const keyLabel = state.deviceMode === "mobile" ? "「漁る」ボタン" : "Enter";
   if (state.hiding) {
+    const remainSec = Math.max(0, Math.ceil(CLOSET_MAX_HIDE_SEC - state.hidingTimer));
     state.nearbyObj = null;
-    interactPromptEl.textContent = `${keyLabel} または十字キー押し直しでクローゼットから出る`;
+    interactPromptEl.textContent = `${keyLabel} または十字キー押し直しで退出（残り${remainSec}秒）`;
     interactPromptEl.classList.remove("hidden");
     return;
   }
@@ -533,7 +538,7 @@ function getClosetFrontCandidates(obj) {
   ];
 }
 
-function tryExitCloset(dx = 0, dy = 0) {
+function tryExitCloset(dx = 0, dy = 0, reason = "manual") {
   if (!state.hiding) return false;
 
   const room = ROOMS[state.currentRoom];
@@ -550,6 +555,10 @@ function tryExitCloset(dx = 0, dy = 0) {
 
   const valid = candidates.find(pos => !collidesWall(state.currentRoom, pos.x, pos.y, state.player.radius));
   if (!valid) {
+    if (reason === "timeout") {
+      state.hidingTimer = CLOSET_MAX_HIDE_SEC - 1.0;
+      return false;
+    }
     if (state.hidingExitCooldown <= 0) {
       state.hidingExitCooldown = 1.0;
       showMessage("そちらは壁で塞がれていて出られない。");
@@ -561,11 +570,16 @@ function tryExitCloset(dx = 0, dy = 0) {
   state.player.y = valid.y;
   state.hiding = false;
   state.hidingClosetId = null;
+  state.hidingTimer = 0;
   state.closetExitRequiresReinput = false;
   state.nearbyObj = null;
   state.hidingExitCooldown = 0.25;
   interactPromptEl.classList.add("hidden");
-  showMessage("クローゼットから外に出た。");
+  showMessage(
+    reason === "timeout"
+      ? "息が限界だ……！15秒経ち、クローゼットから出てしまった。"
+      : "クローゼットから外に出た。"
+  );
   return true;
 }
 
@@ -574,7 +588,7 @@ function triggerInteract() {
   if (!puzzleModalEl.classList.contains("hidden")) return;
 
   if (state.hiding) {
-    tryExitCloset(0, 0);
+    tryExitCloset(0, 0, "manual");
     return;
   }
 
@@ -649,7 +663,6 @@ function handleObjectInteract(obj) {
       break;
     case "closet":
       if (!isNearObject(obj) || state.hidingExitCooldown > 0) return;
-      if (!msgBoxEl.classList.contains("hidden")) return;
       if (
         state.monster.active &&
         state.monster.room === state.currentRoom &&
@@ -660,9 +673,10 @@ function handleObjectInteract(obj) {
       }
       state.hiding = true;
       state.hidingClosetId = obj.id;
+      state.hidingTimer = 0;
       state.closetExitRequiresReinput = true;
       state.nearbyObj = null;
-      showMessage("クローゼットの中に身を潜めた……");
+      showMessage("クローゼットの中に身を潜めた……（最大15秒）");
       break;
     case "view_painting":
       openPaintingModal();
@@ -1009,7 +1023,7 @@ function updatePlayer(dt) {
   if (move.active) {
     if (state.hiding) {
       if (state.closetExitRequiresReinput) return;
-      tryExitCloset(move.x, move.y);
+      tryExitCloset(move.x, move.y, "manual");
       return;
     }
 
@@ -1336,6 +1350,13 @@ function gameLoop(now) {
 
     if (state.hidingExitCooldown > 0) {
       state.hidingExitCooldown = Math.max(0, state.hidingExitCooldown - dt);
+    }
+
+    if (state.hiding) {
+      state.hidingTimer += dt;
+      if (state.hidingTimer >= CLOSET_MAX_HIDE_SEC) {
+        tryExitCloset(0, 0, "timeout");
+      }
     }
 
     if (messageTimer > 0 && !msgBoxEl.classList.contains("hidden")) {
